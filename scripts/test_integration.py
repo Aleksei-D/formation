@@ -90,7 +90,7 @@ class Integration(unittest.TestCase):
         commit = {"parents": [{"sha": self.base}], "commit": {"tree": {"sha": self.record["tree"]}}}
         with patch.object(delivery, "api", side_effect=[self.pr, commit, {"object": {"sha": "tip"}},
                                                         {"status": "ahead"}]):
-            with patch.object(delivery, "check_diff", return_value=self.record["entry"]):
+            with patch.object(delivery.fd, "document", return_value=self.record["entry"]):
                 self.assertEqual(delivery.sync(self.record)["synced_dev"], "tip")
         commit["commit"]["tree"]["sha"] = "changed"
         with patch.object(delivery, "api", side_effect=[self.pr, commit]), self.assertRaises(ValueError):

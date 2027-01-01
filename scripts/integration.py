@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 
 import feature_delivery as fd
 from check_delivery import JOBS, TASK, branch_task, check_diff
+import receipts
 
 REPO = "Aleksei-D/formation"
 TARGET = "dev"
@@ -27,12 +28,31 @@ def remote(ref):
     return api(f"git/ref/heads/{ref}")["object"]["sha"]
 
 
+def replan(state, record, ctx, dev, data):
+    """Allow a new approval on a descendant of dev, even before publishing a PR."""
+    fd.field(data, "evidence")
+    fd.require(ctx["branch"] == state["branch"] and ctx["worktree"] == state["worktree"]
+               and data.get("head") == ctx["base"] and data.get("base") == dev
+               and fd.git("merge-base", dev, ctx["base"]) == dev,
+               "Обновите ветку обычным merge dev и подтвердите head и base")
+    fd.require(not record or not record.get("merged"), "Поставка уже интегрирована")
+    fd.require(state["base"] != dev or fd.drift(state, fd.queue()[state["id"]], {**ctx, "base": state["base"]}),
+               "База и требования прежние. Для дефекта в PR используйте REOPEN")
+    if record and record.get("pr"):
+        pr = api(f"pulls/{record['pr']}")
+        identity(pr, record)
+        fd.require(pr["state"] == "open" and not pr.get("merged") and pr["base"]["sha"] == dev
+                   and fd.git("merge-base", record["head"], ctx["base"]) == record["head"],
+                   "Нужен открытый PR на актуальной dev без переписывания истории")
+
+
 def verify_local(task, folder):
     ctx = fd.context()
     fd.require(branch_task(ctx["branch"]) == task, "ID не совпадает с веткой")
     fd.require(not fd.git("status", "--porcelain"), "Требуется чистая рабочая копия")
     base, head = fd.git("rev-parse", "origin/dev"), ctx["base"]
     delivered = check_diff(base, head, task)
+    extra = {}
     if task.startswith("FM-"):
         state = fd.load(folder / f"{task}.json")
         fd.require(fd.phase(state) == "ACCEPTED" and state["branch"] == ctx["branch"]
@@ -41,7 +61,10 @@ def verify_local(task, folder):
         card = fd.queue()[task]
         fd.require(state["package"]["card"] == card and state["package"]["rules"] == fd.sources(card),
                    "Изменились согласованные требования")
-    return {"id": task, "branch": ctx["branch"], "base": base, "head": head,
+        line, _ = receipts.read(head, task, base, card)
+        fd.require(state.get("trailer") == line, "Квитанция не совпадает с ACCEPT")
+        extra["trailer"] = line
+    return {**extra, "id": task, "branch": ctx["branch"], "base": base, "head": head,
             "tree": fd.git("rev-parse", "HEAD^{tree}"), "entry": delivered}
 
 
@@ -72,6 +95,7 @@ def publish(record):
     else:
         message = fd.git("log", "-1", "--format=%B")
         title, _, body = message.partition("\n")
+        body = "\n".join(line for line in body.splitlines() if not line.startswith(receipts.PREFIX))
         pr = api("pulls", "POST", {"base": TARGET, "head": record["branch"],
                                   "title": title, "body": record["entry"] + "\n\n" + body.strip()})
     open_pr(pr, record)
@@ -117,7 +141,10 @@ def merge(record, number, head):
     fd.require(number == record.get("pr") and head == record["head"], "Нужно разрешение на этот PR и HEAD")
     receipt = ci(record)
     fd.require(record.get("ci") == receipt, "Сменился запуск, заново проверьте CI")
-    response = api(f"pulls/{number}/merge", "PUT", {"merge_method": "squash", "sha": head})
+    payload = {"merge_method": "squash", "sha": head}
+    if record["id"].startswith("FM-"):
+        payload["commit_message"] = record["entry"] + "\n\n" + record["trailer"]
+    response = api(f"pulls/{number}/merge", "PUT", payload)
     fd.require(response["merged"], "GitHub не подтвердил слияние")
     return response["sha"]
 
@@ -131,12 +158,25 @@ def sync(record):
     fd.require([p["sha"] for p in commit["parents"]] == [record["base"]]
                and commit["commit"]["tree"]["sha"] == record["tree"],
                "Дерево или родитель squash не совпадает")
+    if record["id"].startswith("FM-"):
+        fd.require(record["trailer"] in commit["commit"]["message"].splitlines(), "Утеряна квитанция squash")
     tip = remote(TARGET)
     if tip != sha:
         fd.require(api(f"compare/{sha}...{tip}")["status"] == "ahead", "Слияние отсутствует в dev")
-    fd.require(check_diff(record["base"], record["head"], record["id"]) == record["entry"],
+    # Use the immutable committed journal, even after switching to a newer checkout.
+    from check_delivery import entry
+    fd.require(entry(fd.document("docs/BACKLOG.md", record["head"]), record["id"]) == record["entry"],
                "Изменилась запись поставки")
     return {"merged": sha, "synced_dev": tip}
+
+
+def persist(path, state, action):
+    state["revision"] += 1
+    state["history"].append({"action": action, "at": datetime.now(timezone.utc).isoformat(),
+                             "head": state["head"], "pr": state.get("pr"), "ci": state.get("ci")})
+    state.pop("checksum", None)
+    state["checksum"] = fd.digest(state)
+    fd.save(path, state)
 
 
 def execute(args, folder):
@@ -170,14 +210,15 @@ def execute(args, folder):
                     state.update(publish(state))
                 else:
                     fd.require("pr" in state, "Сначала PR")
-                    if action == "CI":
-                        state["ci"] = ci(state)
-                    elif action == "MERGE":
-                        state["merged"] = merge(state, args.pr, args.head)
-        state["revision"] += 1
-        state["history"].append({"action": action, "at": datetime.now(timezone.utc).isoformat(),
-                                 "head": state["head"], "pr": state.get("pr"), "ci": state.get("ci")})
-        state.pop("checksum", None)
-        state["checksum"] = fd.digest(state)
-        fd.save(path, state)
+                    try:
+                        if action == "CI":
+                            state["ci"] = ci(state)
+                        elif action == "MERGE":
+                            state["merged"] = merge(state, args.pr, args.head)
+                    except (ValueError, OSError, KeyError, subprocess.TimeoutExpired):
+                        if "ci" in state:
+                            state.pop("ci")
+                            persist(path, state, action + "_UNCONFIRMED")
+                        raise
+        persist(path, state, action)
         return {k: v for k, v in state.items() if k not in ("checksum", "history")}
