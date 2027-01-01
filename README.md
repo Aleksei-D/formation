@@ -2,7 +2,7 @@
 
 Откройте папку **docs** как хранилище Obsidian. Начните с [обзора](docs/gdd_overview.md) или [карты документов](docs/gdd/README.md).
 
-**[План разработки MVP · 9 этапов, 50 шагов](docs/mvp_development_plan.md)** · [Журнал прогресса](docs/mvp_development_plan.md#журнал-прогресса) · [Завершённый план GDD](docs/gdd_completion_plan.md#заключительные-пять-пунктов)
+**[Трекер разработки](docs/development_tracker.md)** · **[План разработки MVP · 9 этапов, 50 шагов](docs/mvp_development_plan.md)** · [Журнал прогресса](docs/mvp_development_plan.md#журнал-прогресса) · [Завершённый план GDD](docs/gdd_completion_plan.md#заключительные-пять-пунктов)
 
 **[Feature Delivery и интеграция через dev](PIPELINE.md)** · [План внедрения](docs/feature_delivery_plan.md) · [Бэклог MVP](docs/BACKLOG.md). Для сверки текущей задачи в чате проекта используйте `$feature-delivery NEXT`.
 
@@ -10,7 +10,7 @@
 
 **GDD 2.0-rc.8 согласован 31 декабря 2026 года. Документация готова, закрыто 5/5 пунктов.**
 
-[DOC-002](docs/gdd/decisions.md#doc-002--разрешение-на-локальную-модель) закрывает шаг 1.1. Разрешена только локальная модель экономики в границах шагов 1.2–1.6. Реализация FM-001 требует отдельного согласования.
+[DOC-002](docs/gdd/decisions.md#doc-002--разрешение-на-локальную-модель) закрывает шаг 1.1. Разрешена только локальная модель экономики в границах шагов 1.2–1.6. [FM-001 · Старт мира](docs/delivery/FM-001.md) реализована и проверена. Для запуска примера из корня в WSL выполните `cd model && go run ./cmd/start < testdata/start.json`.
 
 [Решение автора](docs/gdd/decisions.md#согласованная-редакция) · [Итоговый аудит](docs/gdd/final_audit.md) · [Матрица действующих разделов](docs/gdd/documentation_readiness.md)
 
