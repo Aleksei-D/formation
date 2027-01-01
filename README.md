@@ -4,7 +4,7 @@
 
 **[План разработки MVP · 9 этапов, 50 шагов](docs/mvp_development_plan.md)** · [Журнал прогресса](docs/mvp_development_plan.md#журнал-прогресса) · [Завершённый план GDD](docs/gdd_completion_plan.md#заключительные-пять-пунктов)
 
-**[Локальный Feature Delivery](PIPELINE.md)** · [План внедрения](docs/feature_delivery_plan.md) · [Бэклог MVP](docs/BACKLOG.md). Для сверки текущей задачи в чате проекта используйте `$feature-delivery NEXT`.
+**[Feature Delivery и интеграция через dev](PIPELINE.md)** · [План внедрения](docs/feature_delivery_plan.md) · [Бэклог MVP](docs/BACKLOG.md). Для сверки текущей задачи в чате проекта используйте `$feature-delivery NEXT`.
 
 Первый этап — исполняемая модель экономики. Набор участников перенесён на [тестирование работающего прототипа](docs/gdd/mvp/prototype_playtest.md) в рамках этапа 7. Отдельная бумажная партия исключена из плана.
 
