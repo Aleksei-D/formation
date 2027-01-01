@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Формация · Маршруты игрока</title>
+<style>
+:root{--ink:#163c36;--deep:#0f4c40;--paper:#faf7ed;--muted:#50665e;--line:#d5dacf;--rust:#9e3923;--mint:#dcece0;--gold:#ffcc68}
+*{box-sizing:border-box}body{margin:0;background:#e4ece5;background-image:radial-gradient(#bdcfc2 .8px,transparent .8px);background-size:20px 20px;color:var(--ink);font:16px/1.42 system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+button,select{cursor:pointer;color:inherit;font:inherit;background:transparent;border:0;min-height:46px;touch-action:manipulation}
+button{font-weight:670;line-height:1.28}button:disabled{background:#e2e6df;color:#606c65;cursor:default;box-shadow:none}button:not(:disabled):hover{filter:brightness(.94)}button:not(:disabled):active{transform:translateY(1px)}:focus-visible{outline:3px solid #ae461e;outline-offset:3px}
+main{margin:auto;min-height:100vh;display:grid;grid-template-columns:minmax(265px,330px) minmax(380px,425px);justify-content:center;align-items:center;gap:clamp(30px,6vw,112px);padding:26px}
+aside{display:grid;gap:12px;align-content:start}h1,h2,h3,p{margin:0}h1{font-size:clamp(34px,4vw,52px);line-height:1.05;letter-spacing:-.05em;margin-bottom:10px}h2{font-size:28px;line-height:1.12;letter-spacing:-.035em}h3{font-size:19px;line-height:1.22}small,.sub{font-size:14px;color:var(--muted);line-height:1.45}
+.k{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--rust)}
+.mode{display:flex;gap:14px;align-items:center;text-align:left;background:#ffffffa8;border-radius:15px;padding:16px;border:1px solid #c6d4ca}
+.mode b{font-size:18px}.mode small{display:block;font-weight:450;margin-top:2px}.mode i{font:700 17px system-ui;font-style:normal;opacity:.88}
+.mode[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}.mode[aria-pressed=true] i{color:var(--gold)}.mode[aria-pressed=true] small{color:#d2e5dc}
+.bar,.row,.step,header,nav{display:flex;align-items:center;justify-content:space-between;gap:10px}select{max-width:100%;font-weight:600;border:1px solid #98aea0;background:#f4f8f3;border-radius:12px;padding:6px 9px;min-width:0;flex:1}
+.reset{font-size:14px;text-decoration:underline;text-underline-offset:4px}aside p{margin-top:5px}
+.phone{display:flex;flex-direction:column;overflow:hidden;border-radius:34px;background:var(--paper);height:clamp(640px,calc(100dvh - 60px),790px);box-shadow:0 24px 60px #203e3430,0 0 0 6px #1d413c}
+header{padding:16px 20px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:8px;font-size:20px;letter-spacing:-.04em;font-weight:850}
+.coins{display:flex;gap:7px;align-items:center;font-weight:750;font-size:15px;background:#f4e7c3;padding:6px 11px;border-radius:13px}
+#view{padding:20px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;scrollbar-width:thin;flex:1}#view>*{flex-shrink:0}
+#view:focus{outline:none}
+.scene{display:block;width:100%;height:auto;border-radius:17px}
+.panel{padding:15px;border:1px solid var(--line);background:#fffef8;border-radius:18px;display:grid;gap:10px;min-width:0}
+.panel.green{background:var(--mint);border-color:#bfd8c6}.panel.warn{background:#ffedcf;border-color:#e4ca9e}
+.row{font-size:15px;align-items:baseline}.row strong{text-align:right}.row+.row{border-top:1px dashed var(--line);padding-top:8px}
+.action,.alt,.sim{border-radius:13px;padding:13px 12px;width:100%;min-height:49px}.action{background:var(--deep);color:#fff}.alt{border:1.5px solid #88a297;background:#fffef9}.sim{border:1px dashed #b87244;color:#783017;background:#fff2d9;font-size:14px}.link{align-self:center;font-size:15px;text-decoration:underline;text-underline-offset:3px}
+.guide{display:grid;gap:5px}.value{font-size:38px;line-height:1.1;font-weight:800;letter-spacing:-.04em}.rule{border-top:1px dashed #9fb3a9}
+.step{gap:3px;flex-wrap:wrap}.step span{margin-right:auto}.step button{border:1px solid #9eb9ad;border-radius:13px;min-width:46px;background:#f4faf3;font-size:21px}.step strong{min-width:2.3em;text-align:center}.step button:disabled{opacity:.5}
+.choice{display:flex;align-items:center;gap:8px;min-height:46px;text-align:left}.choice input{accent-color:var(--deep);width:21px;height:21px;flex-shrink:0}
+progress{width:100%;height:12px;accent-color:var(--deep)}
+nav{background:#fffdf6;border-top:1px solid var(--line);gap:0;padding:6px 7px max(6px,env(safe-area-inset-bottom))}nav button{font-size:13px;min-height:53px;flex:1;border-radius:12px;display:grid;gap:3px;place-items:center;padding:5px 2px;color:#53675f}nav button[aria-current=page]{background:var(--mint);color:var(--deep)}nav svg{width:21px;height:21px}
+@media(max-width:760px){body{background:var(--paper)}main{padding:0;display:flex;flex-direction:column;gap:0;height:100dvh;min-height:0;max-width:520px}aside{width:100%;display:block;background:#dce7dd;padding:5px 14px}aside>*:not(.bar){display:none}.phone{border-radius:0;height:auto;width:100%;box-shadow:none;flex:1}header{padding:10px 16px}.bar select{font-size:15px}#view{padding:16px}}
+@media(max-width:355px){#view{padding:12px}.panel{padding:12px}nav button{font-size:12px}.brand{font-size:18px}}
+</style></head>
+<body><main>
+<aside aria-label="Управление прототипом">
+<div class="k">Формация &nbsp; / &nbsp; Прототип 07</div>
+<h1>Маршруты<br>игрока</h1>
+<button class="mode" data-mode="work"><i>01</i><span><b>Рабочий</b><small>Смена, хлеб и накопления</small></span></button>
+<button class="mode" data-mode="owner"><i>02</i><span><b>Владелец</b><small>От открытия до продажи</small></span></button>
+<button class="mode" data-mode="vote"><i>03</i><span><b>Избиратель</b><small>Судьба мельницы</small></span></button>
+<div class="bar"><select id="preset" aria-label="Сценарий прототипа">
+<option value="work">01 · Рабочий</option><option value="owner">02 · Владелец · 45</option><option value="vote">03 · Голосование</option>
+<optgroup label="Проверка состояний"><option value="low">На счёте 38</option><option value="exact">На счёте 39</option><option value="empty">Нет вакансий</option><option value="stale">Смена уже занята</option><option value="offline">Связь потеряна</option></optgroup></select><button class="reset" id="reset">Сначала</button></div>
+<p class="sub">Каждый сценарий начинается заново. Пунктиром отмечены действия ведущего — пропуск времени и события других игроков. Данные условные.</p>
+</aside>
+<section class="phone" aria-label="Интерфейс игры">
+<header><div class="brand"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 30 30"><rect width="30" height="30" fill="#c5522e" rx="8"/><path d="M5 23V12l6 4v-6l6 4V6h6v17z" fill="#fff3ce"/><path d="M9 19h3m3 0h3" stroke="#c5522e" stroke-width="2"/></svg>Формация</div><div class="coins" id="balance"></div></header>
+<div id="view" tabindex="-1" aria-live="polite"></div><nav aria-label="Основные разделы"></nav></section>
+</main>
+<template id="land">
+<svg class="scene" viewBox="0 0 380 174" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Утро над промышленным городом, у реки стоят мельница и пекарня">
+<defs>
+<pattern id="field" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><rect width="12" height="12" fill="#e7a348"/><path d="M1 0V12" stroke="#f7cf68" stroke-width="5"/></pattern>
+<g id="house"><path d="M0 0h44v37H0z" fill="#eabb72"/><path d="M-4 0l12-14h27L48 0z" fill="#b74b2b"/><path d="M5 9h5v8H5zm11 0h5v8h-5zm11 0h5v8h-5z" fill="#285951"/></g>
+<g id="pine"><path d="M0 0l-9 27h6l-10 18H13L4 27h5z" fill="#276053"/><path d="M0 6v39H-12l10-18h-6z" fill="#1a473d"/></g>
+</defs>
+<rect width="380" height="174" fill="#a9d8cb"/>
+<circle cx="266" cy="66" r="49" fill="#ffe496"/>
+<path fill="#fdf5d8" d="M-5 36h93c-3-8-13-8-19-7-2-15-30-18-35-3-8-4-20-2-23 5H-5zm279 8h110V33h-20c-5-11-21-8-25-5-10-17-33-8-36 4q-19-2-29 12"/>
+<path d="M0 83Q82 44 172 81Q251 115 380 59V150H0" fill="#73a28b"/>
+<path d="M0 90Q104 68 165 101T380 77V155H0" fill="#427b68"/>
+<use href="#house" x="175" y="89"/><use href="#house" x="287" y="88"/>
+<path d="M122 85l6-55h12l4 55m16 0 3-34h10l4 34" fill="#a4472b"/><path d="M126 39h15m21 20h12" stroke="#ffd789" stroke-width="5"/>
+<path d="M133 26q-5-10 6-9t18-6q10-9 34 0h-22q-5 9-16 9t-20 6" fill="#fff0cf"/>
+<path d="M39 128V77l29-20v19l36-19v19l36-19v71z" fill="#ce5932"/>
+<path d="M39 81l29-20v9L39 90zm36-2 29-18v9L75 88zm36 0 29-18v9l-29 18z" fill="#ffe6ab"/>
+<path d="M47 99h84" stroke="#713b2a" stroke-width="14" stroke-dasharray="7 5"/>
+<path d="M140 78h43v52h-43z" fill="#873d2a"/><path d="M110 107h76v29h-76z" fill="#fed794"/><path d="M104 108l12-16h62l15 16" fill="#314f46"/><path d="M138 136v-15a9 9 0 0 1 18 0v15" fill="#7a3826"/>
+<path d="M223 115l8-50h21l10 52" fill="#ffebba"/><path d="M220 68l21-20 22 20z" fill="#a44228"/>
+<g transform="translate(241 68) rotate(23)" fill="#fff7db" stroke="#72422f" stroke-width="1.5">
+<path id="sail" d="M0 0v-38h8v23L0-13"/><use href="#sail" transform="rotate(90)"/><use href="#sail" transform="rotate(180)"/><use href="#sail" transform="rotate(270)"/><circle r="4" fill="#b14a2b"/></g>
+<use href="#pine" x="27" y="74"/><use href="#pine" x="206" y="86"/><use href="#pine" x="320" y="65"/><use href="#pine" x="342" y="59"/><use href="#pine" x="359" y="72"/>
+<path d="M0 139Q80 110 213 128T380 108v66H0" fill="#87c4b8"/>
+<path d="M0 126Q101 112 211 174H0M227 142Q310 96 380 107v67H258" fill="url(#field)"/>
+<path d="M0 149Q42 130 145 174H0M235 174q88-50 145-39v39" fill="#21594c"/>
+<path d="M155 134h40m-9 8h33m-13 8h18m-2 6h21" stroke="#fff0b2" stroke-width="3" stroke-linecap="round"/>
+</svg></template>
+<script>
+'use strict';
+const $=q=>document.querySelector(q), view=$('#view');
+const icon={
+jobs:'M3 7h18v14H3z M8 7V3h8v4M3 12h18M12 10v5',
+market:'M3 9l2-6h14l2 6M3 9q3 6 6 0 3 6 6 0 3 6 6 0M5 12v9h14v-9M10 21v-5h4v5',
+biz:'M2 21V10l6 4V9l6 4V3h6l2 18z M6 17h1m4 0h1m4 0h1',
+world:'M2 8l10-6 10 6z M5 11v7m7-7v7m7-7v7M2 21h20'};
+const navNames={jobs:'Работа',market:'Рынок',biz:'Дело',world:'Мир'};
+const btn=(a,t,c='action',off=false)=>'<button class="'+c+'" data-a="'+a+'" '+(off?'disabled':'')+'>'+t+'</button>';
+const sim=(a,t)=>btn(a,'Макет · '+t,'sim');
+const row=(a,b)=>'<div class="row"><span>'+a+'</span><strong>'+b+'</strong></div>';
+const box=(html,c='')=>'<div class="panel '+c+'">'+html+'</div>';
+const tag=t=>'<div class="k">'+t+'</div>';
+const sub=t=>'<p class="sub">'+t+'</p>';
+const title=(a,b)=>'<div class="guide">'+tag(a)+'<h2>'+b+'</h2></div>';
+const art=()=>$('#land').innerHTML;
+const step=(key,name,x,min,max)=>'<div class="step"><span>'+name+'</span>'+btn(key+'-','−','',x<=min)+'<strong>'+x+'</strong>'+btn(key+'+','+','',x>=max)+'</div>';
+const time=t=>Math.floor(t/60)+' мин '+(t%60).toFixed(1).replace('.0','').replace('.',',')+' с';
+let s,screen;
+function start(mode){
+ $('#preset').value=mode;
+ document.querySelectorAll('[data-mode]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.mode===mode));
+ s={mode,money:({owner:45,exact:39,low:38,vote:28})[mode]||0,food:0,stock:[4,2],last:[0,0],short:5,goal:false,qty:1,eat:false,own:false,cash:0,grain:0,quota:6,pay:0,price:2,loaves:0,deposit:1,res:0,sales:0,lot:0,phase:'plan',ballot:'',taps:0,notice:'',empty:mode==='empty'};
+ draw(({owner:'biz',exact:'biz',low:'biz',vote:'world',work:'entry',offline:'lost'})[mode]||'jobs');
+}
+function afford(){
+ let left=s.money,n=0;
+ for(let i=0;i<2;i++){const count=Math.min(s.stock[i],Math.floor(left/(i+2)));n+=count;left-=count*(i+2)}
+ return n;
+}
+function breadHint(){return s.stock[0]+s.stock[1]?'До '+afford()+' порц. по текущим ценам':'Хлеба в продаже нет'}
+const names=['Пекарня «Колос»','Пекарня «Маяк»'];
+function card(i){let wage=i?10:s.short;return box('<h3>'+names[i]+'</h3>'+row(i?'Длинная · 15 мин':'Короткая · 1 мин','+'+wage+' за смену')+btn('pick'+i,'Условия смены',i?'alt':'action'))}
+function draw(to=screen,keep=false){
+ screen=to;const scroll=view.scrollTop;
+ $('#balance').innerHTML='<span aria-hidden="true">◉</span> На руках '+s.money;
+ let x='',group='jobs';
+ if(['market','buy','bought'].includes(to))group='market';
+ if(['biz','open','deposit','grain','offer','sell'].includes(to))group='biz';
+ if(to==='world')group='world';
+ const nav=$('nav');nav.hidden=to==='entry'||to==='lost'||s.mode==='vote';
+ nav.style.display=nav.hidden?'none':'flex';
+ nav.innerHTML=Object.keys(navNames).map(k=>'<button data-a="'+k+'" '+(k===group?'aria-current="page"':'')+'><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="'+icon[k]+'"/></svg>'+navNames[k]+'</button>').join('');
+ if(s.notice)x+=box(s.notice,'warn');
+ if(to==='entry')x+=art()+title('Пробный мир · День 1','Первая смена')+'<p>Вы начинаете рабочим. Дальше сами решайте, чего хотите добиться.</p>'+box(row('Личный счёт','0')+row('Запас хлеба','0')+sub('Накопления действуют в этом сценарии.'))+btn('jobs','Смотреть вакансии');
+ if(to==='lost')x+=title('Нет связи','Уточняем результат')+box('Запрос на смену отправлен. Неизвестно, успела ли пекарня его принять. Повторный старт закрыт.','warn')+btn('sync','Восстановить связь и проверить')+sub('В этом примере смена успела завершиться.');
+ if(to==='jobs'){
+  if(s.phase==='baking'&&!s.res)x+=title('Место занято','Вы печёте сами')+btn('biz','Вернуться в пекарню');
+  else if(s.run)x+=running();
+  else if(s.empty)x+=title('Работа','Свободных мест нет')+box('Можно выполнить общественную смену. Нужна минута. Денег и еды для старта не требуется.'+row('За выполнение','1 паёк')+btn('ration','Начать за паёк','action',s.ration||s.money>0))+sim('vacancy','Открылась вакансия');
+  else x+=title('Общий рынок','Где поработать?')+sub('На руках '+s.money+' · '+breadHint()+'. Хлеб в запасе — '+s.food+'.')+card(0)+card(1)+sub('Сырьё даёт пекарня. Сумма указана за всю смену.');
+ }
+ if(to==='terms'){
+  let i=s.chosen;
+  x+=title('До подтверждения',names[i])+box(row('Вы получите','+'+s.wage)+row('Выпуск пекарни',i?'8 порций':'4 порции')+row('Время без нажатий',time((i?900:60)*(s.eat?.8:1)))+(s.food||s.ration?'<label class="choice"><input type="checkbox" id="eat" '+(s.eat?'checked':'')+'>Съесть '+(s.ration?'паёк':'1 порцию')+' · −20% времени</label>':sub('Без еды тоже можно работать.')))+sub('При старте пекарня отложит всю зарплату. Начатую смену нельзя отменить.')+btn('begin','Начать смену · +'+s.wage)+btn('jobs','Вернуться к вакансиям','alt');
+ }
+ if(to==='done')x+=title('Расчёт завершён',s.receipt)+box(row('Личный счёт',s.money)+row('Хлеб в запасе',s.food)+row('Пайки',s.ration?1:0)+sub(breadHint()),'green')+(s.hint?box('За прошлую короткую смену вы получили 5. Своя пекарня стоит 39. Хотите начать копить?'+btn('biz','Посмотреть цель','alt')):'')+(s.earned?sub('Пекарня получила '+s.earned+' порц. Ваша оплата не зависит от продажи.'):sub('Паёк можно съесть перед сменой. Продать его нельзя.'))+btn(s.empty?'vacancy':'market',s.empty?'Макет · Появилась работа':'Купить хлеб',s.empty?'sim':'action')+btn('jobs','К вакансиям','alt');
+ if(to==='market')x+=title('Рынок · Хлеб','Выберите продавца')+sub(breadHint()+'. В запасе '+s.food+'.')+s.stock.map((n,i)=>box('<h3>'+names[i]+'</h3>'+row('В продаже · '+n,(2+i)+' за порцию')+btn('shop'+i,n?'Выбрать количество':'Всё продано','alt',!n))).join('')+btn('jobs','К работе','link');
+ if(to==='buy'){
+  let i=s.shop,cost=s.qty*(i+2);
+  x+=title('Покупка хлеба',names[i])+box(step('qty','Порции',s.qty,1,s.stock[i])+row('Стоимость',cost)+row('Личный остаток',s.money>=cost?s.money-cost:'Не хватает '+(cost-s.money))+row('Запас после покупки',s.food+s.qty))+btn('payFood','Купить за '+cost,'action',cost>s.money)+btn('market','Другой продавец','alt');
+ }
+ if(to==='bought')x+=title('Покупка завершена','Хлеб в запасе')+box(row('Куплено',s.qty)+row('Запас',s.food)+row('Осталось денег',s.money),'green')+sub('Перед следующей сменой можно съесть одну порцию и сократить время на 20%.')+btn('jobs','Выбрать следующую смену')+btn('biz','Посмотреть накопления','alt');
+ if(to==='biz')x+=business();
+ if(to==='open')x+=title('Подтверждение','Открыть пекарню?')+box(row('С личного счёта','−39')+row('Останется',s.money-39)+row('Касса и зерно','0 и 0'))+box('Зерно для первой партии покупается отдельно.'+(s.money===39?' На закупку придётся заработать.':''),'warn')+btn('acquire','Подтвердить · −39')+btn('biz','Отмена','alt');
+ if(to==='deposit')x+=title('Из личных денег','Пополнить кассу')+box(step('deposit','Взнос',s.deposit,1,s.money)+row('Останется у вас',s.money-s.deposit)+row('Будет в кассе',s.cash+s.deposit))+btn('send','Внести '+s.deposit)+btn('biz','Отмена','alt');
+ if(to==='grain')x+=title('Системный поставщик','Купить зерно?')+box(row('На склад','1 зерно')+row('Из кассы','−1')+row('Останется в кассе',s.cash-1)+row('Остаток квоты',s.quota-1))+btn('buyGrain','Купить за 1')+btn('biz','Отмена','alt');
+ if(to==='offer')x+=title('Место 1 · 1 мин','Опубликовать вакансию?')+box(row('Рабочему',s.pay)+row('Сырьё','1 зерно')+row('Касса после найма',s.cash-s.pay)+sub('Резерв появится при найме. До этого вакансию можно снять.'))+btn('publish','Опубликовать · '+s.pay)+btn('biz','Отмена','alt');
+ if(to==='sell')x+=title('Выпуск № '+s.lot,'Назначить цену')+box(step('price','За порцию',s.price,1,999)+row('На складе',s.loaves)+row('Если купят всё',s.loaves*s.price)+sub('До покупки деньги в кассу не поступают.'))+btn('list','Выставить по '+s.price)+btn('biz','Отмена','alt');
+ if(to==='world')x+=politics();
+ view.innerHTML=x;
+ view.querySelectorAll('.step').forEach(el=>el.querySelectorAll('button').forEach(b=>b.setAttribute('aria-label',(b.textContent==='+'?'Увеличить':'Уменьшить')+' · '+el.querySelector('span').textContent)));
+ if(keep)view.scrollTop=scroll;else{view.scrollTop=0;view.focus({preventScroll:true})}
+}
+function business(){
+ if(!s.own)return title('Предприятия','Своя пекарня')+art()+box(row('Накоплено',s.money+' из 39')+'<progress aria-label="Накоплено на пекарню" value="'+Math.min(39,s.money)+'" max="39"></progress>'+sub(s.money<39?'До открытия не хватает '+(39-s.money)+'.':'Можно открыть сейчас или продолжить копить.'))+btn('open','Открыть пекарню · 39','action',s.money<39)+btn('jobs','К сменам','alt');
+ let x=title('Ваше предприятие','Пекарня «Восход»')+box(row('Свободная касса',s.cash)+row('Резерв зарплаты',s.res)+row('Зерно · хлеб',s.grain+' · '+s.loaves)+row('Выручка от продаж',s.sales));
+ if(s.phase==='plan'){
+  const ownNeed=Math.max(0,1-s.grain-s.cash),need=Math.max(0,1-s.grain)+s.pay;
+  const forecast=n=>n>s.money?'Не хватает '+(n-s.money):'Взнос '+n+' · останется '+(s.money-n);
+  x+=box('<h3>На 4 порции · 1 мин</h3>'+row('Печь самому',forecast(ownNeed))+step('pay','Ставка найма',s.pay,1,999)+row('Нанять',s.pay?forecast(Math.max(0,need-s.cash)):'1 за зерно + ваша плата')+sub('Ставка задаётся за смену. Для примера можно выбрать 5.')+(s.pay?'':btn('rate','Указать ставку 5','alt')));
+  if(s.money)x+=btn('fund','Внести деньги в кассу',s.cash<need?'action':'alt');
+  if(!s.grain)x+=btn('grain',s.quota?'Купить зерно · 1':'Квота исчерпана','action',!s.cash||!s.quota);
+  else x+=btn('offer','Нанять за '+(s.pay||'…'),'action',!s.pay||s.cash<s.pay)+btn('self',s.run?'Личная смена уже идёт':'Печь самому · 1 зерно','alt',!!s.run);
+  if(!s.money&&!s.cash&&!s.grain)x+=sub('Заработайте в другой пекарне, чтобы оплатить зерно.');
+  x+=btn('jobs','Работа у других','link');
+ }
+ if(s.phase==='published')x+=box('Вакансия открыта. В резерве пока 0.'+row('Ставка',s.pay))+sim('hire','Рабочий принял смену')+btn('revoke','Снять вакансию','alt');
+ if(s.phase==='baking')x+=box(s.res?'Рабочий начал смену. Зарплата защищена.':'Вы печёте сами, выплата за смену не предусмотрена.','green')+sim('baked','Прошла минута');
+ if(s.phase==='ready')x+=box('Готовы 4 порции. Вся партия на складе.'+(s.payDone?' Рабочему выплачено '+s.payDone+'.':''),'green')+btn('sell','Выбрать цену');
+ if(s.phase==='listed')x+=box(row('Цена порции',s.price)+row('В продаже',s.loaves)+sub('Деньги поступят после покупки.'))+sim('sold','Другой игрок купил '+s.loaves+' порц.')+btn('sell','Изменить цену','alt');
+ if(s.phase==='sold')x+=box('<h3>Продажа завершена</h3>'+row('Получено в кассу','+'+s.income)+row('Выпущено партий',s.lot)+sub('Можно снова купить зерно на выручку.'),'green')+btn('plan','Следующая партия')+btn('jobs','Вернуться к работе','alt');
+ return x;
+}
+function politics(){
+ if(s.mode!=='vote')return title('Хроника','События мира')+art()+box('В этом испытании действует частная собственность. Политические события доступны в отдельном сценарии.')+btn('voteMode','Открыть макет голосования','alt')+sub('Начнётся отдельный пример. Данные текущего сценария будут сброшены.');
+ if(s.result==='yes')return title('Через 24 часа · Решение вступило в силу','Мельница стала общей')+box(row('Ваши деньги','28 · без изменений')+row('Касса мельницы','14 · у коллектива')+row('Резерв старой смены','10 · рабочему'),'green')+'<p>Вы вошли в коллектив. Личный вывод из кассы закрыт. Следующий доход зависит от вашего труда и оплаченных продаж.</p>'+btn('planView','Посмотреть план');
+ if(s.result==='plan')return title('Мельница · Коллектив','Первый план')+box(row('Выплаты','50% выручки до ограничений')+row('Вклад за смену','1 или 2')+row('Первый расчёт','Через 24 часа')+sub('Без оплаченных продаж начисление может быть нулевым. Прежний договор будет оплачен из резерва.'))+btn('voteMode','Повторить сценарий','alt');
+ if(s.result==='no')return title('Итог · 8 из 12 участвовали','Правила сохраняются')+box(row('За · нужно 8','7')+row('Против','1')+sub('Мельница остаётся вашей. Следующая попытка возможна после 7 суток перерыва и двух новых дней высокого напряжения.'))+btn('voteMode','Повторить сценарий','alt');
+ if(s.result==='waiting')return title('Итог · 8 из 12 участвовали','Переход принят')+box(row('За · нужно 8','8')+row('До перехода','24 часа')+sub('Вывод из кассы уже приостановлен. Рабочий получит зарезервированные 10.'))+sim('transfer','Наступил момент перехода');
+ if(s.confirm)return title('Ваш голос · тайно',s.confirm==='yes'?'За передачу?':'Против передачи?')+box('Выбор можно изменить до закрытия. Участие бесплатно. Последний подтверждённый голос заменит предыдущий.')+btn('cast','Подтвердить голос')+btn('cancelVote','Вернуться','alt');
+ return title('Инициатива · Мельница','Передать предприятия коллективам?')+box(row('Явка · требуется 8',(s.ballot?8:7)+' из 12')+row('Нужно голосов «за»','8 из 12')+row('Осталось','3 часа'))+box('<h3>Если решение примут</h3>'+row('Личные деньги','Останется 28')+row('Свободная касса · 14','К коллективу')+row('Зарплата в резерве · 10','Рабочему')+sub('Через сутки вы станете членом коллектива. Вывод денег закроется сразу после принятия решения. Если голосов не хватит, мельница останется вашей.'))+(s.ballot&&!s.editing?box('Голос учтён. До конца видна только явка.','green')+sim('closeVote','Завершить голосование')+btn('changeVote','Изменить выбор','alt'):btn('yes','За передачу','alt')+btn('no','Против передачи','alt')+(s.editing?btn('cancelVote','Оставить прежний голос','link'):''));
+}
+function running(){
+ return title('Смена идёт',s.public?'Общественная работа':names[s.chosen])+box('<div class="value">'+time(Math.max(0,s.base*(100-(s.fed?20:0)-s.taps)/100))+'</div>'+row('Нажатия',s.taps+' из 10')+row(s.public?'За выполнение':'Зарезервировано',s.public?'1 паёк':s.wage)+btn('tap','Ускорить · −'+(s.base===60?'0,6':'9')+' с','action',s.taps>=10))+sub('Можно выйти — смена продолжится. Нажатия не меняют оплату.')+sim('finish','Перейти к концу смены');
+}
+function act(a){
+ s.notice='';let next=a;
+ if(a==='voteMode')return start('vote');
+ if(['work','owner','vote'].includes(a))return start(a);
+ if(a==='tap'){if(s.taps<10)s.taps++;draw(screen,true);view.querySelector('[data-a=tap]:enabled')?.focus({preventScroll:true});return}
+ if(/^((qty|pay|deposit|price)[+-])$/.test(a)){
+  let k=a.slice(0,-1);s[k]+=a.endsWith('+')?1:-1;draw(screen,true);view.querySelector('[data-a="'+a+'"]:enabled')?.focus({preventScroll:true});return
+ }
+ switch(a){
+ case 'pick0':case 'pick1':s.chosen=+a[4];s.wage=s.chosen?10:s.short;s.eat=false;next='terms';break;
+ case 'begin':case 'ration':
+  if(s.mode==='stale'&&!s.refreshed){s.refreshed=true;s.notice='Эту смену уже заняли. Деньги и еда сохранены. Ниже — новые предложения.';s.short=6;next='jobs';break}
+  s.public=a==='ration';s.run=true;s.taps=0;s.base=s.public||!s.chosen?60:900;s.fed=!s.public&&s.eat;
+  if(s.fed){if(s.ration)s.ration=false;else s.food--}next='jobs';break;
+ case 'sync':s.wage=5;s.chosen=0;s.public=false;s.run=true;
+ case 'finish':
+  if(!s.run)return;
+  s.run=false;s.hint=false;s.earned=0;
+  if(s.public){s.ration=true;s.receipt='Получен 1 паёк'}
+  else{
+   s.money+=s.wage;s.receipt='Получено +'+s.wage;s.earned=s.chosen?8:4;s.stock[s.chosen]+=s.earned;
+   if(!s.goal&&!s.own&&s.last[s.chosen]&&s.wage>s.last[s.chosen])s.goal=s.hint=true;
+   s.last[s.chosen]=s.wage;if(!s.chosen)s.short=6;
+  }
+  next='done';break;
+ case 'vacancy':s.empty=false;next='jobs';break;
+ case 'shop0':case 'shop1':s.shop=+a[4];s.qty=1;next='buy';break;
+ case 'payFood':s.money-=s.qty*(2+s.shop);s.food+=s.qty;s.stock[s.shop]-=s.qty;next='bought';break;
+ case 'acquire':s.money-=39;s.own=true;next='biz';break;
+ case 'fund':s.deposit=Math.min(s.money,Math.max(1,s.pay+(s.grain?0:1)-s.cash));next='deposit';break;
+ case 'send':s.money-=s.deposit;s.cash+=s.deposit;next='biz';break;
+ case 'rate':s.pay=5;next='biz';break;
+ case 'buyGrain':s.cash--;s.quota--;s.grain++;next='biz';break;
+ case 'revoke':case 'plan':s.phase='plan';next='biz';break;
+ case 'publish':s.phase='published';next='biz';break;
+ case 'hire':s.res=s.pay;s.cash-=s.pay;
+ case 'self':s.grain--;s.phase='baking';next='biz';break;
+ case 'baked':s.payDone=s.res;s.res=0;s.loaves+=4;s.lot++;s.phase='ready';next='biz';break;
+ case 'list':s.phase='listed';next='biz';break;
+ case 'sold':s.income=s.loaves*s.price;s.sales+=s.income;s.cash+=s.income;s.loaves=0;s.phase='sold';next='biz';break;
+ case 'yes':case 'no':s.confirm=a;next='world';break;
+ case 'cast':s.ballot=s.confirm;
+ case 'cancelVote':s.confirm='';s.editing=false;next='world';break;
+ case 'changeVote':s.editing=true;next='world';break;
+ case 'closeVote':s.result=s.ballot==='yes'?'waiting':'no';next='world';break;
+ case 'transfer':s.result='yes';next='world';break;
+ case 'planView':s.result='plan';next='world';break;
+ }
+ draw(next)
+}
+document.addEventListener('click',e=>{
+ let b=e.target.closest('button');if(!b||b.disabled)return;
+ if(b.dataset.mode)return start(b.dataset.mode);
+ if(b.id==='reset')return start($('#preset').value);
+ if(b.dataset.a)act(b.dataset.a);
+});
+$('#preset').onchange=e=>start(e.target.value);
+view.onchange=e=>{if(e.target.id==='eat'){s.eat=e.target.checked;draw('terms',true);$('#eat').focus()}};
+start('work');
+</script></body></html>
