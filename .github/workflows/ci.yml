@@ -27,6 +27,34 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -B -m unittest discover -s scripts -p "test_*.py" -v
+      - name: Check tracked Go modules when present
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -d '' modules < <(git ls-files -z -- 'go.mod' '*/go.mod')
+          if (( ${#modules[@]} == 0 )); then
+            if [[ -n "$(git ls-files -- '*.go')" ]]; then
+              echo "Go sources require a module"
+              exit 1
+            fi
+            echo "No Go module yet"
+            exit 0
+          fi
+          go version
+          for module in "${modules[@]}"; do
+            (
+              cd "$(dirname "$module")"
+              unformatted="$(gofmt -l .)"
+              if [[ -n "$unformatted" ]]; then
+                printf '%s\n' "$unformatted"
+                exit 1
+              fi
+              go build ./...
+              go vet ./...
+              go test -count=1 ./...
+              go test -count=1 ./...
+            )
+          done
 
   policy:
     name: Delivery policy

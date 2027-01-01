@@ -19,7 +19,7 @@ ID = r"FM-\d{3}(?:\.\d+)?"
 ROLES = ("reviewer", "guardian")
 READ = ("NEXT", "STATUS", "RESUME", "RECOVER")
 WRITE = ("START", "APPROVE", "CANDIDATE", "TEST", "REVIEW", "FIX",
-         "VERIFY", "ACCEPT", "BLOCK", "UNBLOCK", "REOPEN")
+         "VERIFY", "ACCEPT", "BLOCK", "UNBLOCK", "REOPEN", "REPLAN")
 INTEGRATE = ("FINALIZE", "PR", "CI", "MERGE", "SYNC")
 CHECKS = {"format": "gofmt -l . (нет вывода)", "build": "go build ./...",
           "vet": "go vet ./...", "unit": "go test -count=1 ./...",
@@ -78,8 +78,9 @@ def rows(text):
             yield [s.strip().replace("\\|", "|") for s in re.split(r"(?<!\\)\|", line)[1:-1]]
 
 
-def queue():
-    text = BACKLOG.read_text(encoding="utf-8")
+def queue(text=None):
+    if text is None:
+        text = BACKLOG.read_text(encoding="utf-8")
     cards = {}
     for row in rows(text):
         if not row[0].startswith("FM-"):
@@ -96,9 +97,41 @@ def queue():
     return cards
 
 
-def steps():
-    matches = re.findall(r"^- \[([ xX])\] \*\*(\d+\.\d+)\*\*", PLAN.read_text(encoding="utf-8"), re.M)
+def steps(text=None):
+    if text is None:
+        text = PLAN.read_text(encoding="utf-8")
+    matches = re.findall(r"^- \[([ xX])\] \*\*(\d+\.\d+)\*\*", text, re.M)
+    require(len(dict.fromkeys(key for _, key in matches)) == len(matches), "Повтор шага плана")
     return {step: flag.lower() == "x" for flag, step in matches}
+
+
+def document(path, ref=None):
+    return git("show", f"{ref}:{path}") if ref else (ROOT / path).read_text(encoding="utf-8")
+
+
+def model_gate(ref=None):
+    plan = document("docs/mvp_development_plan.md", ref)
+    decisions = document("docs/gdd/decisions.md", ref)
+    enabled = steps(plan).get("1.1")
+    require(enabled is not None, "Нет шага 1.1")
+    records = re.findall(r"^model_1_1: (.*)$", decisions, re.M)
+    if not enabled:
+        require(not records, "Реестр расходится с шагом 1.1")
+        return None
+    require(decisions.startswith("---\n") and len(records) == 1 and
+            f"model_1_1: {records[0]}" in decisions.split("---", 2)[1].splitlines(), "Нет решения 1.1 в YAML реестра")
+    match = re.fullmatch(r'"(DOC-\d{3,}) (20\d\d-\d\d-\d\d) local-model-only ([\w.-]+)"', records[0])
+    require(match, "Проверьте ID, дату, границы и версию решения 1.1")
+    datetime.strptime(match[2], "%Y-%m-%d")
+    for text, key in [(plan, "gdd"), (decisions, "version"),
+                      (document("docs/gdd/mvp_specification.md", ref), "version"),
+                      (document("docs/balance/mvp_balance.md", ref), "version")]:
+        require(text.startswith("---\n") and f'{key}: "{match[3]}"' in text.split("---", 2)[1].splitlines(),
+                "Не совпадает редакция GDD для 1.1")
+    require("Сейчас разрешена только документация" not in decisions and
+            "Сейчас разрешена только работа с документацией" not in plan and
+            "Продолжить с 1.1." not in plan, "Снимите противоречие с ограничением шага 1.1")
+    return match[1]
 
 
 def sources(card):
@@ -109,7 +142,7 @@ def sources(card):
     for name in sorted(names):
         paths = [p for folder in ("gdd", "balance") for p in (DOCS / folder).rglob(name + ".md")]
         require(len(paths) == 1, f"Неоднозначный источник {name}")
-        hashes[paths[0].relative_to(ROOT).as_posix()] = digest(paths[0].read_text(encoding="utf-8"))
+        hashes[paths[0].relative_to(ROOT).as_posix()] = digest(paths[0].read_text(encoding="utf-8").rstrip("\n") + "\n")
     return hashes
 
 
@@ -201,7 +234,7 @@ def phase(s):
     return "ACCEPTED" if s.get("acceptance") else "READY_FOR_ACCEPT"
 
 
-def blockers(task, cards, states, flags):
+def blockers(task, cards, states, flags, integrated=None):
     card = cards[task]
     reasons = []
     if not flags.get("1.1"):
@@ -214,7 +247,10 @@ def blockers(task, cards, states, flags):
     else:
         reasons.append("Шаг отсутствует в плане")
     for dep in card["after"]:
-        if dep not in states or phase(states[dep]) != "ACCEPTED":
+        if integrated is not None:
+            if dep not in integrated:
+                reasons.append(f"Нет поставки {dep} в dev")
+        elif dep not in states or phase(states[dep]) != "ACCEPTED":
             reasons.append(f"Нет подтверждённой приёмки {dep}")
         elif states[dep]["package"]["card"] != cards[dep] or states[dep]["package"]["rules"] != sources(cards[dep]):
             reasons.append(f"Изменились требования принятой зависимости {dep}")
@@ -277,7 +313,7 @@ def advance(s, action, data):
     if action == "APPROVE":
         require(stage == "AWAITING_APPROVAL" and data.get("spec") == s["spec"],
                 "Согласование не относится к текущей редакции")
-        field(data, "decision")
+        require(field(data, "decision") == model_gate(), "Нужен ID решения 1.1 из реестра")
         field(data, "evidence")
         s["approval"] = data
         # The owner's decision and planning notes can change after START.
@@ -288,8 +324,17 @@ def advance(s, action, data):
     require(stage != "BLOCKED", "Исчерпан лимит исправлений")
     current = snapshot()
     if action == "CANDIDATE":
-        require(not s["findings"] or s.get("fixing"), "Для открытых замечаний сначала FIX")
-        require(current not in (s.get("candidate"), s["approved_snapshot"]), "Снимок не изменился")
+        retry = s.get("repair_cycle") and stage in ("TEST", "IMPLEMENTATION")
+        require(not s["findings"] or s.get("fixing") or retry, "Для открытых замечаний сначала FIX")
+        if s.get("fixing"):
+            s["repair_cycle"] = True
+        require(current != s.get("candidate") and
+                (current != s["approved_snapshot"] or
+                 (s.get("replanned") and git("diff", "--name-only", s["base"]))),
+                "Снимок не изменился")
+        if s.get("delivery") == "pr":
+            import receipts
+            receipts.check_index(s["id"])
         s["candidate"] = current
         for key in ("tests", "reviews", "verification", "fixing"):
             s.pop(key, None)
@@ -297,12 +342,15 @@ def advance(s, action, data):
     require(current == s.get("candidate") == data.get("candidate"), "Требуется актуальный CANDIDATE")
     require(not s.get("fixing"), "Продолжите начатое исправление и сохраните CANDIDATE")
     if action == "TEST":
+        require(stage != "FIX", "Для открытых замечаний сначала FIX")
         s["tests"] = results(data, s["package"]["checks"])
         s.pop("reviews", None)
         s.pop("verification", None)
     elif action == "REVIEW":
         require(passed(s.get("tests", {}), s["package"]["checks"]), "Сначала успешный TEST")
         review(s, data)
+        if not s["findings"] or stage == "FIX":
+            s.pop("repair_cycle", None)
     elif action == "FIX":
         require(stage == "FIX", "Нет открытых замечаний для FIX")
         s["fixing"] = field(data, "evidence")
@@ -313,16 +361,28 @@ def advance(s, action, data):
     elif action == "ACCEPT":
         require(stage == "READY_FOR_ACCEPT", "Не выполнены условия приёмки")
         s["acceptance"] = field(data, "evidence")
+        if s.get("delivery") == "pr":
+            import receipts
+            s["trailer"] = receipts.make(s)
 
 
-def update(args, cards, states, flags, ctx, data):
+def update(args, cards, states, flags, ctx, data, integrated=None, dev=None, records=None):
     task, action = args.task, args.action
     card = cards[task]
     s = states.get(task, {})
     require(args.revision == s.get("revision", 0), "Устаревшая revision, перечитайте STATUS")
-    require(not s or phase(s) != "ACCEPTED" or action == "REOPEN",
+    require(task not in (integrated or {}), "Поставка уже в dev")
+    require(not s or phase(s) != "ACCEPTED" or action in ("REOPEN", "REPLAN"),
             "Приёмка сохранена. Для новой работы используйте новый ID")
-    reasons = blockers(task, cards, states, flags)
+    reasons = blockers(task, cards, states, flags, integrated)
+    if dev and action not in ("BLOCK", "UNBLOCK", "REPLAN"):
+        require((s.get("base") if s and action != "START" else ctx["base"]) == dev,
+                "Сменилась dev, обновите базу и пересмотрите пакет")
+        if action == "START":
+            import check_delivery
+            require(check_delivery.branch_task(ctx["branch"]) == task, "ID не совпадает с веткой")
+        if action == "APPROVE":
+            require(model_gate(dev) == model_gate(), "Сначала интегрируйте решение 1.1")
     if action == "REOPEN":
         require(s and phase(s) == "ACCEPTED" and s["rounds"] < 3, "Нет допуска к повторному циклу")
         require(not reasons and all(phase(other) == "ACCEPTED" for other in states.values()),
@@ -334,13 +394,25 @@ def update(args, cards, states, flags, ctx, data):
                 and s["branch"] == ctx["branch"] and s["worktree"] == ctx["worktree"]
                 and snapshot() == s["candidate"], "Вернитесь к проверенному кандидату")
         integration.open_pr(integration.api(f"pulls/{record['pr']}"), record)
+        s.pop("trailer", None)
         s["repair_head"] = record["head"]
         require(not drift(s, card, ctx), "Пересмотрите требования")
         s["history"].append({"previous": {k: v for k, v in s.items() if k != "history"}})
         s["fixing"] = field(data, "evidence")
         s["rounds"] += 1
         del s["acceptance"]
-    elif action == "START":
+    elif action in ("START", "REPLAN"):
+        if action == "REPLAN":
+            import integration
+            require(dev and s and phase(s) == "ACCEPTED" and not reasons,
+                    "Пересмотр доступен для принятой поставки до слияния")
+            integration.replan(s, (records or {}).get(task), ctx, dev, data)
+            pkg = s["package"]
+            # Retain explicit additions, rebuild the built-in AC from the current card.
+            defaults = {r[0] for r in rows(pkg["card"]["detail"]) if r[0].startswith("AC-")}
+            data = {**{key: pkg[key] for key in ("scope", "plan", "risks")},
+                    "criteria": {k: v for k, v in pkg["criteria"].items() if k not in defaults},
+                    "checks": {k: v for k, v in pkg["checks"].items() if k not in CHECKS}, **data}
         require(not s.get("block"), "Сначала устраните ручную блокировку")
         require(all(phase(other) == "ACCEPTED" or key == task for key, other in states.items()),
                 "Есть незавершённая задача, проверьте STATUS")
@@ -349,13 +421,18 @@ def update(args, cards, states, flags, ctx, data):
                 " / ".join(reasons))
         pkg = package(task, card, data)
         spec = digest(pkg)
-        if s and s["spec"] == spec and not drift(s, card, ctx):
+        if action == "START" and s and s["spec"] == spec and not drift(s, card, ctx):
             return s
         if s:
             s["history"].append({"previous": {k: v for k, v in s.items() if k != "history"}})
         s = dict(schema=1, id=task, revision=args.revision, step=card["step"], **ctx,
                  initial=snapshot(), package=pkg, spec=spec, history=s.get("history", []),
-                 findings=s.get("findings", {}), rounds=s.get("rounds", 0))
+                 findings=s.get("findings", {}), rounds=s.get("rounds", 0),
+                 delivery="pr" if dev else "local")
+        if s["findings"]:
+            s["repair_cycle"] = True
+        if action == "REPLAN":
+            s.update(base=dev, repair_head=ctx["base"], replanned=True)
     else:
         require(s, "Сначала выполните START")
         if action not in ("BLOCK", "UNBLOCK"):
@@ -371,13 +448,13 @@ def update(args, cards, states, flags, ctx, data):
     return s
 
 
-def describe(s, cards, states, flags, ctx):
+def describe(s, cards, states, flags, ctx, integrated=None):
     task = s["id"]
     stage = phase(s)
     problems = drift(s, cards.get(task), ctx)
     if stage != "ACCEPTED":
         if task in cards:
-            problems += blockers(task, cards, states, flags)
+            problems += blockers(task, cards, states, flags, integrated)
         if s.get("candidate") and s["candidate"] != snapshot():
             problems.append("Снимок изменился, необходим CANDIDATE")
         if s.get("block"):
@@ -386,7 +463,7 @@ def describe(s, cards, states, flags, ctx):
             problems.append("Три цикла исправлений, требуется разбор с владельцем")
     report = {k: v for k, v in s.items() if k not in ("checksum", "history")}
     if problems and stage != "ACCEPTED":
-        if s.get("approval"):
+        if s.get("approval") and drift(s, cards.get(task), ctx):
             report["approval_valid"] = False
         if stage not in ("AWAITING_APPROVAL", "BLOCKED"):
             stage = "BLOCKED" if not s.get("fixing") else "FIXING"
@@ -403,48 +480,115 @@ def describe(s, cards, states, flags, ctx):
                               s.get("verification", {}).get(key, {}).get("status") != "PASS"]}
 
 
+def scan_integration(folder):
+    import check_delivery
+    records, errors = {}, []
+    for path in sorted((folder / "integration").glob("*.json")):
+        try:
+            record = load(path)
+            require(re.fullmatch(check_delivery.TASK, path.stem)
+                    and all(re.fullmatch("[0-9a-f]{40}", record.get(key, ""))
+                            for key in ("head", "tree", "base"))
+                    and record.get("entry") and check_delivery.branch_task(record["branch"]) == path.stem,
+                    "Неполная запись интеграции")
+            records[path.stem] = {k: v for k, v in record.items() if k not in ("history", "checksum")}
+        except (ValueError, OSError, TypeError, KeyError) as exc:
+            errors.append(f"integration/{path.name}: {exc}")
+    return records, errors
+
+
 def run(args, folder):
+    import receipts
     cards, flags, ctx = queue(), steps(), context()
-    states, errors = {}, []
+    records, errors = scan_integration(folder)
+    states = {}
+    dev = integrated = None
+    try:
+        dev = receipts.dev_ref()
+        model_gate()
+        if dev:
+            integrated = receipts.integrated(dev, cards, ctx["base"])
+            for key, sha in integrated.items():
+                if key in records:
+                    require(records[key].get("merged", sha) == sha and
+                            records[key]["tree"] == git("rev-parse", sha + "^{tree}"),
+                            f"Проверьте расхождение SYNC для {key}")
+    except (ValueError, KeyError, OSError, TypeError) as exc:
+        errors.append(str(exc))
     for path in sorted(folder.glob("*.json")):
         try:
             require(path.stem in cards, f"Неизвестная запись {path.name}")
             states[path.stem] = load(path)
         except (ValueError, OSError) as exc:
             errors.append(f"{path.name}: {exc}")
+
+    def status(s):
+        result = describe(s, cards, states, flags, ctx, integrated)
+        key = s["id"]
+        if key in records:
+            result["integration"] = records[key]
+        if key in (integrated or {}):
+            if key in records and not records[key].get("synced_dev"):
+                result.update(phase="AWAITING_SYNC", merged=integrated[key], issues=[], next="SYNC")
+            else:
+                result.update(phase="INTEGRATED", merged=integrated[key], issues=[], next="NEXT")
+        elif dev and phase(s) == "ACCEPTED":
+            record = records.get(key, {})
+            if record.get("synced_dev"):
+                result.update(next="Обновите origin/dev и локальную dev после SYNC")
+                return result
+            result["next"] = ("SYNC" if record.get("merged") else "REPLAN" if dev != s["base"]
+                              else "COMMIT" if ctx["base"] == s.get("repair_head", s["base"])
+                              else "FINALIZE" if record.get("head") != ctx["base"] or not record
+                              else "PR" if not record.get("pr") else "CI" if not record.get("ci") else "MERGE")
+        return result
+
     task, action = args.task, args.action
     if action == "RECOVER":
         require(task == "SCAN", "Используйте RECOVER SCAN")
         task = None
     if action in ("STATUS", "RECOVER") and not task:
-        return {"tasks": [describe(s, cards, states, flags, ctx) for s in states.values()],
+        return {"tasks": [status(s) for s in states.values()],
+                "integration": records, "integrated": integrated,
                 "errors": errors, "locked": (folder / "write.lock").exists(), "observed": ctx}
     require(not errors, " / ".join(errors))
+    for key, record in records.items():
+        if key in cards and key not in states and not record.get("synced_dev"):
+            require(action in ("STATUS", "RESUME"),
+                    f"Нет локальной карточки {key}. Сверьте интеграцию в RECOVER SCAN и выполните SYNC после слияния")
+    pending = [s for key, s in states.items()
+               if (key not in (integrated or {}) and (dev or phase(s) != "ACCEPTED"))
+               or (key in (integrated or {}) and key in records and not records[key].get("synced_dev"))]
     if action == "NEXT":
         require(not task, "NEXT не принимает ID")
-        for s in states.values():
-            if phase(s) != "ACCEPTED":
-                return describe(s, cards, states, flags, ctx)
+        if pending:
+            return status(pending[0])
         for key, card in cards.items():
-            if not flags.get(card["step"]) and key not in states:
-                reasons = blockers(key, cards, states, flags)
+            if not flags.get(card["step"]) and key not in states and key not in (integrated or {}):
+                reasons = blockers(key, cards, states, flags, integrated)
                 return {"id": key, "card": card, "issues": reasons, "observed": ctx,
                         "next": reasons[0] if reasons else "START " + key}
         return {"next": "Сверьте журнал и подготовьте следующую часть очереди"}
     require(task in cards, "Неизвестный ID, проверьте docs/BACKLOG.md")
     if action in READ:
+        if task not in states and task in records and not records[task].get("synced_dev"):
+            return {"id": task, "phase": "RECOVER", "integration": records[task], "next": "RECOVER SCAN"}
+        if task in (integrated or {}) and task not in states:
+            return {"id": task, "phase": "INTEGRATED", "merged": integrated[task], "next": "NEXT"}
         if task not in states:
             require(action == "STATUS", "Нет записи для RESUME")
             return {"id": task, "phase": "BACKLOG", "card": cards[task],
-                    "issues": blockers(task, cards, states, flags)}
-        return describe(states[task], cards, states, flags, ctx)
+                    "issues": blockers(task, cards, states, flags, integrated)}
+        return status(states[task])
+    if action == "START" and pending:
+        require(all(s["id"] == task for s in pending), "Завершите предыдущую поставку и SYNC")
     data = {}
     if args.input:
         data = json.loads(sys.stdin.read() if args.input == "-" else
                           Path(args.input).read_text(encoding="utf-8-sig"))
         require(isinstance(data, dict), "На входе ожидается объект JSON")
-    s = update(args, cards, states, flags, ctx, data)
-    return describe(s, cards, states, flags, ctx)
+    s = update(args, cards, states, flags, ctx, data, integrated, dev, records)
+    return status(s)
 
 
 def main():
@@ -457,7 +601,8 @@ def main():
     parser.add_argument("--pr", type=int, help="Номер PR для MERGE")
     args = parser.parse_args()
     folder = state_root()
-    if args.action == "STATUS" and args.task and re.fullmatch(r"FD-\d{2}", args.task):
+    import check_delivery
+    if args.action == "STATUS" and args.task and re.fullmatch(check_delivery.SERVICE, args.task):
         return load(folder / "integration" / f"{args.task}.json")
     if args.action in INTEGRATE:
         import integration
