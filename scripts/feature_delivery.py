@@ -1,4 +1,4 @@
-"""Local Feature Delivery for Formation. Python 3.12, standard library only."""
+"""Feature Delivery for Formation. Python 3.12, standard library only."""
 import argparse
 import hashlib
 import json
@@ -20,6 +20,7 @@ ROLES = ("reviewer", "guardian")
 READ = ("NEXT", "STATUS", "RESUME", "RECOVER")
 WRITE = ("START", "APPROVE", "CANDIDATE", "TEST", "REVIEW", "FIX",
          "VERIFY", "ACCEPT", "BLOCK", "UNBLOCK")
+INTEGRATE = ("FINALIZE", "PR", "CI", "MERGE", "SYNC")
 CHECKS = {"format": "gofmt -l . (нет вывода)", "build": "go build ./...",
           "vet": "go vet ./...", "unit": "go test -count=1 ./...",
           "replay": "Два прогона с одинаковыми входами, сверка журнала и описи"}
@@ -428,12 +429,17 @@ def run(args, folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", type=str.upper, choices=READ + WRITE)
+    parser.add_argument("action", type=str.upper, choices=READ + WRITE + INTEGRATE)
     parser.add_argument("task", nargs="?", type=str.upper)
     parser.add_argument("--revision", type=int, default=0)
     parser.add_argument("--input")
+    parser.add_argument("--head", help="Точный SHA для PR или MERGE")
+    parser.add_argument("--pr", type=int, help="Номер PR для MERGE")
     args = parser.parse_args()
     folder = state_root()
+    if args.action in INTEGRATE:
+        import integration
+        return integration.execute(args, folder)
     if args.action in READ:
         return run(args, folder)
     with locked(folder):
@@ -444,6 +450,6 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     try:
         print(json.dumps(main(), ensure_ascii=False, indent=2))
-    except (ValueError, KeyError, OSError, TypeError) as error:
+    except (ValueError, KeyError, OSError, TypeError, subprocess.TimeoutExpired) as error:
         print(json.dumps({"error": str(error)}, ensure_ascii=False))
         sys.exit(1)
