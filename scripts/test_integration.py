@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import check_delivery as policy
@@ -117,3 +118,32 @@ class Integration(unittest.TestCase):
         config = {r["type"]: r.get("parameters") for r in rules["rules"]}
         self.assertEqual(config["pull_request"]["allowed_merge_methods"], ["squash"])
         self.assertTrue(config["required_status_checks"]["strict_required_status_checks_policy"])
+
+    def test_reopen_requires_open_pr_and_keeps_prior_evidence(self):
+        fd = delivery.fd
+        task = "FM-001"
+        card = {"step": "1.2", "after": []}
+        branch = "codex/fm-001-start"
+        ctx = dict(branch=branch, worktree=".git", base=self.head)
+        accepted = dict(id=task, base=self.base, branch=branch, worktree=".git",
+                        package=dict(card=card, rules={}, checks={}, criteria={}),
+                        revision=1, approval={}, candidate="snapshot", findings={}, rounds=0,
+                        reviews={role: {"status": "PASS"} for role in fd.ROLES},
+                        history=[], acceptance="old receipt")
+        self.pr["head"]["ref"] = branch
+        args = SimpleNamespace(task=task, action="REOPEN", revision=1)
+        flags = {"1.1": True, "1.2": False}
+        data = {"head": self.head, "evidence": "CI failure"}
+        with (patch.object(fd, "state_root", return_value=Path(".")),
+              patch.object(fd, "load", return_value={**self.record, "branch": branch}),
+              patch.object(fd, "save"), patch.object(fd, "sources", return_value={}),
+              patch.object(fd, "snapshot", return_value="snapshot"),
+              patch.object(delivery, "api", return_value=self.pr)):
+            self.pr["state"] = "closed"
+            with self.assertRaises(ValueError):
+                fd.update(args, {task: card}, {task: accepted}, flags, ctx, data)
+            self.pr["state"] = "open"
+            updated = fd.update(args, {task: card}, {task: accepted}, flags, ctx, data)
+            self.assertEqual(fd.phase(updated), "FIXING")
+            self.assertNotIn("acceptance", updated)
+            self.assertEqual(updated["history"][0]["previous"]["acceptance"], "old receipt")

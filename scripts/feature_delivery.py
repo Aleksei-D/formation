@@ -19,7 +19,7 @@ ID = r"FM-\d{3}(?:\.\d+)?"
 ROLES = ("reviewer", "guardian")
 READ = ("NEXT", "STATUS", "RESUME", "RECOVER")
 WRITE = ("START", "APPROVE", "CANDIDATE", "TEST", "REVIEW", "FIX",
-         "VERIFY", "ACCEPT", "BLOCK", "UNBLOCK")
+         "VERIFY", "ACCEPT", "BLOCK", "UNBLOCK", "REOPEN")
 INTEGRATE = ("FINALIZE", "PR", "CI", "MERGE", "SYNC")
 CHECKS = {"format": "gofmt -l . (нет вывода)", "build": "go build ./...",
           "vet": "go vet ./...", "unit": "go test -count=1 ./...",
@@ -226,6 +226,8 @@ def drift(s, card, ctx):
     if not card or s["package"]["card"] != card or s["package"]["rules"] != sources(card):
         problems.append("Изменились требования")
     for key in ("base", "branch", "worktree"):
+        if key == "base" and s.get("repair_head") == ctx[key]:
+            continue
         if s[key] != ctx[key]:
             problems.append(f"Изменился {key}")
     return problems
@@ -318,9 +320,27 @@ def update(args, cards, states, flags, ctx, data):
     card = cards[task]
     s = states.get(task, {})
     require(args.revision == s.get("revision", 0), "Устаревшая revision, перечитайте STATUS")
-    require(not s or phase(s) != "ACCEPTED", "Приёмка сохранена. Для новой работы используйте новый ID")
+    require(not s or phase(s) != "ACCEPTED" or action == "REOPEN",
+            "Приёмка сохранена. Для новой работы используйте новый ID")
     reasons = blockers(task, cards, states, flags)
-    if action == "START":
+    if action == "REOPEN":
+        require(s and phase(s) == "ACCEPTED" and s["rounds"] < 3, "Нет допуска к повторному циклу")
+        require(not reasons and all(phase(other) == "ACCEPTED" for other in states.values()),
+                "Проверьте зависимости и активные задачи")
+        import integration
+        record = load(state_root() / "integration" / f"{task}.json")
+        require("pr" in record and "merged" not in record, "Нужен открытый PR")
+        require(record["head"] == ctx["base"] == data.get("head") and record["base"] == s["base"]
+                and s["branch"] == ctx["branch"] and s["worktree"] == ctx["worktree"]
+                and snapshot() == s["candidate"], "Вернитесь к проверенному кандидату")
+        integration.open_pr(integration.api(f"pulls/{record['pr']}"), record)
+        s["repair_head"] = record["head"]
+        require(not drift(s, card, ctx), "Пересмотрите требования")
+        s["history"].append({"previous": {k: v for k, v in s.items() if k != "history"}})
+        s["fixing"] = field(data, "evidence")
+        s["rounds"] += 1
+        del s["acceptance"]
+    elif action == "START":
         require(not s.get("block"), "Сначала устраните ручную блокировку")
         require(all(phase(other) == "ACCEPTED" or key == task for key, other in states.items()),
                 "Есть незавершённая задача, проверьте STATUS")
@@ -437,6 +457,8 @@ def main():
     parser.add_argument("--pr", type=int, help="Номер PR для MERGE")
     args = parser.parse_args()
     folder = state_root()
+    if args.action == "STATUS" and args.task and re.fullmatch(r"FD-\d{2}", args.task):
+        return load(folder / "integration" / f"{args.task}.json")
     if args.action in INTEGRATE:
         import integration
         return integration.execute(args, folder)
