@@ -12,14 +12,15 @@ ROOT = Path(__file__).resolve().parents[1]
 TASK = "FM-001"
 
 
-class Delivery(unittest.TestCase):
+class Fixture(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.repo = Path(temp.name)
         self.tool = self.repo / "scripts/feature_delivery.py"
         self.tool.parent.mkdir()
-        shutil.copy(ROOT / "scripts/feature_delivery.py", self.tool)
+        for file in ("feature_delivery.py", "integration.py", "receipts.py", "check_delivery.py"):
+            shutil.copy(ROOT / "scripts" / file, self.tool.parent / file)
         shutil.copy(ROOT / ".gitignore", self.repo)
         for rel in ("BACKLOG.md", "mvp_development_plan.md", "balance/mvp_cases.md",
                     "balance/mvp_balance.md", "gdd/mvp_technical_design.md",
@@ -27,8 +28,15 @@ class Delivery(unittest.TestCase):
             path = self.repo / "docs" / rel
             path.parent.mkdir(exist_ok=True, parents=True)
             shutil.copy(ROOT / "docs" / rel, path)
+        # Keep real cards, but never reuse project deliveries or gate decisions in a fixture.
+        tracker = self.repo / "docs/BACKLOG.md"
+        prefix = tracker.read_text(encoding="utf-8").split("## Журнал поставок")[0]
+        tracker.write_text(prefix + "## Журнал поставок\n\n## Открытые гипотезы\n", encoding="utf-8")
         self.plan = self.repo / "docs/mvp_development_plan.md"
-        self.plan.write_text("- [ ] **1.1**\n- [ ] **1.2**\n- [ ] **1.3**\n", encoding="utf-8")
+        self.version = (self.repo / "docs/gdd/mvp_specification.md").read_text(encoding="utf-8").split('version: "')[1].split('"')[0]
+        self.registry = self.repo / "docs/gdd/decisions.md"
+        self.registry.write_text(f'---\nversion: "{self.version}"\n---\n', encoding="utf-8")
+        self.plan.write_text(f'---\ngdd: "{self.version}"\n---\n- [ ] **1.1**\n- [ ] **1.2**\n- [ ] **1.3**\n', encoding="utf-8")
         self.git("init", "-b", "main")
         self.git("add", ".")
         self.git("commit", "-qm", "fixture")
@@ -58,10 +66,15 @@ class Delivery(unittest.TestCase):
             self.revision = out["revision"]
         return out
 
+    def gate(self):
+        self.registry.write_text(f'---\nversion: "{self.version}"\n'
+                                 f'model_1_1: "DOC-001 2027-01-01 local-model-only {self.version}"\n---\n')
+        self.plan.write_text(self.plan.read_text().replace("[ ] **1.1**", "[x] **1.1**"))
+
     def approved(self):
         pkg = self.call("START")
-        self.plan.write_text("- [x] **1.1**\n- [ ] **1.2**\n- [ ] **1.3**\n", encoding="utf-8")
-        approval = dict(spec=pkg["spec"], decision="fixture 1.1", evidence="fixture owner")
+        self.gate()
+        approval = dict(spec=pkg["spec"], decision="DOC-001", evidence="fixture owner")
         self.call("APPROVE", data=approval)
         self.pkg = pkg["package"]
 
@@ -77,6 +90,8 @@ class Delivery(unittest.TestCase):
         return self.call("REVIEW", data=dict(candidate=self.sha, role=role, status=status,
                                              evidence="fixture review", **kwargs))
 
+
+class Delivery(Fixture):
     def test_read_only_recovery_and_unsatisfied_decision(self):
         self.assertIn("1.1", self.call("NEXT", None)["next"])
         self.call("START", "FM-999", error="Неизвестный ID")
@@ -137,7 +152,7 @@ class Delivery(unittest.TestCase):
         self.approved()
         old = self.call("STATUS")["spec"]
         p = self.repo / "docs/balance/mvp_balance.md"
-        p.write_text("updated")
+        p.write_text(p.read_text(encoding="utf-8") + "\nupdated", encoding="utf-8")
         self.call("CANDIDATE", error="требования")
         self.assertFalse(self.call("RESUME")["approval_valid"])
         self.assertNotIn("approval", self.call("START"))
@@ -164,6 +179,21 @@ class Delivery(unittest.TestCase):
         self.review("guardian")
         self.assertEqual(self.call("RESUME")["phase"], "REVIEW")
         self.assertEqual(self.review("reviewer", resolved=["R-001"])["phase"], "VERIFY")
+
+    def test_repair_can_retry_after_non_green_test(self):
+        self.approved()
+        self.candidate()
+        self.call("TEST", data=self.receipts("checks"))
+        self.review("reviewer", "FAIL", findings={"R-001": "fixture"})
+        self.call("FIX", data=dict(candidate=self.sha, evidence="fixture"))
+        self.candidate()
+        for outcome in ("FAIL", "NOT_RUN", "UNAVAILABLE"):
+            self.call("TEST", data=self.receipts("checks", outcome))
+            self.assertEqual(self.call("RESUME")["rounds"], 1)
+            self.candidate()
+        self.call("TEST", data=self.receipts("checks"))
+        self.review("reviewer", resolved=["R-001"])
+        self.assertEqual(self.review("guardian")["phase"], "VERIFY")
 
     def test_scan_isolates_corrupt_record_and_lock(self):
         self.call("START")
