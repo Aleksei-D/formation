@@ -1,1 +1,10 @@
 /docs/.obsidian/
+/.pipeline/
+/.codegraph/
+/.worktrees/
+/.tmp/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
