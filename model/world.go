@@ -78,14 +78,15 @@ type sources struct {
 }
 
 type inventory struct {
-	Shifts           map[string]shift   `json:"shifts,omitempty"`
-	Profiles         map[string]profile `json:"profiles"`
-	Bakeries         []bakery           `json:"bakeries"`
-	Fund             int                `json:"fund"`
-	Reserved         int                `json:"reserved_coins"`
-	Bookings         int                `json:"bookings"`
-	ShiftObligations int                `json:"shift_obligations"`
-	Sources          sources            `json:"sources"`
+	Shelf            map[string]shelfLot `json:"shelf,omitempty"`
+	Shifts           map[string]shift    `json:"shifts,omitempty"`
+	Profiles         map[string]profile  `json:"profiles"`
+	Bakeries         []bakery            `json:"bakeries"`
+	Fund             int                 `json:"fund"`
+	Reserved         int                 `json:"reserved_coins"`
+	Bookings         int                 `json:"bookings"`
+	ShiftObligations int                 `json:"shift_obligations"`
+	Sources          sources             `json:"sources"`
 }
 
 type world struct {

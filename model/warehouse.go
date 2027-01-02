@@ -94,6 +94,9 @@ func (m *timeline) work(op Operation) (changes, error) {
 	if !p.Joined || p.Away {
 		return changes{}, errors.New("нужен вход профиля")
 	}
+	if op.Sale != nil {
+		return inv.sell(op, p)
+	}
 	if op.Hire != nil {
 		return m.hire(op, p)
 	}
@@ -250,5 +253,5 @@ func (m *timeline) recordDeadline(item scheduled, delta changes) {
 	pos := len(m.journal) + 1
 	m.journal = append(m.journal, entry{Position: pos, Registration: item.Registration, At: d.At, Kind: d.Kind, ID: d.ID, Intent: d.ID,
 		Before: m.version - 1, After: m.version, Status: "accepted", Changes: delta, Inventory: m.world.inventory})
-	m.receipts = append(m.receipts, outcome{ID: d.ID, Position: pos, State: m.version, Status: "accepted", Work: delta.Work, Trial: delta.Trial, Food: delta.Food, Shift: delta.Shift})
+	m.receipts = append(m.receipts, outcome{ID: d.ID, Position: pos, State: m.version, Status: "accepted", Work: delta.Work, Trial: delta.Trial, Food: delta.Food, Sale: delta.Sale, Shift: delta.Shift})
 }
