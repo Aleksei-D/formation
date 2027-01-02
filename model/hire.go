@@ -13,6 +13,8 @@ const shiftStep = "shift_step"
 const expirePlace = "expire_place"
 
 type hiring struct {
+	Pair    bool   `json:"pair,omitempty"`
+	Price   *int   `json:"price,omitempty"`
 	Long    bool   `json:"long,omitempty"`
 	Profile string `json:"profile"`
 	Bakery  string `json:"bakery"`
@@ -24,23 +26,27 @@ type hiring struct {
 }
 
 type shift struct {
-	Long      bool   `json:"long,omitempty"`
-	Published int    `json:"published,omitempty"`
-	Fast      int    `json:"fast,omitempty"`
-	ID        string `json:"id"`
-	Bakery    string `json:"bakery"`
-	Until     string `json:"until"`
-	Targeted  int    `json:"targeted"`
-	Cash      int    `json:"cash"`
-	Worker    string `json:"worker,omitempty"`
-	Progress  int    `json:"progress"`
-	Touches   int    `json:"touches"`
-	Next      string `json:"next,omitempty"`
+	Price          int    `json:"price,omitempty"`
+	Group          string `json:"group,omitempty"`
+	OtherCompleted bool   `json:"other_completed,omitempty"`
+	Long           bool   `json:"long,omitempty"`
+	Published      int    `json:"published,omitempty"`
+	Fast           int    `json:"fast,omitempty"`
+	ID             string `json:"id"`
+	Bakery         string `json:"bakery"`
+	Until          string `json:"until"`
+	Targeted       int    `json:"targeted"`
+	Cash           int    `json:"cash"`
+	Worker         string `json:"worker,omitempty"`
+	Progress       int    `json:"progress"`
+	Touches        int    `json:"touches"`
+	Next           string `json:"next,omitempty"`
 }
 
 func (s shift) wage() int { return s.Targeted + s.Cash }
 
 type shiftChange struct {
+	Second *shift `json:"second,omitempty"`
 	Action string `json:"action"`
 	Place  shift  `json:"place"`
 }
@@ -82,25 +88,7 @@ func (m *timeline) hire(op Operation, p profile) (changes, error) {
 		if trialLeft(p) != 0 {
 			return changes{}, errors.New("осталась личная партия")
 		}
-		units := 1
-		if r.Long {
-			units = 2
-		}
-		count, _, bread := inv.held(b.ID)
-		if count >= 2 || b.Bread+bread+4*units > 16 || b.Grain < units || b.WagesOnly+b.Cash < r.Wage {
-			return changes{}, errors.New("нет обеспечения места")
-		}
-		target := min(b.WagesOnly, r.Wage)
-		s := shift{Long: r.Long, ID: op.Intent, Bakery: b.ID, Until: r.Until, Targeted: target, Cash: r.Wage - target}
-		b.WagesOnly -= s.Targeted
-		b.Cash -= s.Cash
-		if m.exchange {
-			s.Published = len(m.journal) + 1
-		}
-		b.Grain -= units
-		inv.ShiftObligations += s.wage()
-		m.schedule(expirePlace, b.Owner, s.ID, end)
-		return inv.commitShift(i, b, s, "posted"), nil
+		return m.postPlaces(i, b, r, op.Intent, end)
 	case "take":
 		s, ok := inv.Shifts[r.Place]
 		if !ok || s.Long != r.Long || s.Bakery != b.ID || s.Worker != "" || s.Until != r.Until || s.wage() != r.Wage {
@@ -138,7 +126,7 @@ func (inv *inventory) commitShift(i int, b bakery, s shift, action string) chang
 	}
 	inv.Bakeries = slices.Clone(inv.Bakeries)
 	inv.Bakeries[i] = b
-	return changes{Shift: &shiftChange{action, s}}
+	return changes{Shift: &shiftChange{Action: action, Place: s}}
 }
 func (m *timeline) removeShiftDeadline(job, kind string) {
 	m.pending = slices.DeleteFunc(m.pending, func(x scheduled) bool { return x.Deadline != nil && x.Deadline.Kind == kind && x.Deadline.Job == job })
@@ -193,7 +181,17 @@ func (m *timeline) progressShift(s shift, tap int) changes {
 	inv.Profiles = maps.Clone(inv.Profiles)
 	inv.Profiles[s.Worker] = p
 	inv.ShiftObligations -= s.wage()
-	return inv.commitShift(i, b, s, "paid")
+	d := inv.commitShift(i, b, s, "paid")
+	if s.Price != 0 {
+		d.Sale = inv.publishBatch(s, 4*s.units())
+		for id, x := range inv.Shifts {
+			if x.Group == s.Group {
+				x.OtherCompleted = true
+				inv.Shifts[id] = x
+			}
+		}
+	}
+	return d
 }
 
 func (m *timeline) shiftTouch(p profile, t touch) (changes, error) {

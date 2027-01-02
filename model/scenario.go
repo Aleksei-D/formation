@@ -114,6 +114,9 @@ func (op Operation) validate() error {
 		return errors.New("нужен номер намерения")
 	}
 	if h := op.Hire; h != nil {
+		if (h.Pair || h.Price != nil) && h.Action != "post" || h.Price != nil && !validPrice(*h.Price) {
+			return errors.New("проверьте параметры публикации")
+		}
 		if op != (Operation{Hire: h, Intent: op.Intent, Expected: op.Expected}) || op.Expected == nil || !validID(h.Profile) || !validID(h.Bakery) || !(h.Action == "post" && h.Place == "" || h.Action == "take" && validID(h.Place)) {
 			return errors.New("нужна одна команда найма с условиями")
 		}
@@ -226,7 +229,8 @@ type scenarioResult struct {
 }
 
 func simulate(in scenario) (scenarioResult, error) {
-	withClose := in.Version == rightsVersion
+	withPair := in.Version == pairVersion
+	withClose := withPair || in.Version == rightsVersion
 	withExchange := withClose || in.Version == exchangeVersion
 	withSale := withExchange || in.Version == saleVersion
 	withHire := withSale || in.Version == hireVersion
@@ -245,6 +249,9 @@ func simulate(in scenario) (scenarioResult, error) {
 	m.warehouse = in.Version != scenarioVersion
 	results := make([]actionResult, 0, len(in.Actions))
 	for i, a := range in.Actions {
+		if e := a.Register; e != nil && e.Hire != nil && !withPair && (e.Hire.Pair || e.Hire.Price != nil) {
+			return scenarioResult{}, errors.New("нужна версия с публикацией")
+		}
 		if !withClose && a.Register != nil && a.Register.Close != nil {
 			return scenarioResult{}, errors.New("нужна версия с close")
 		}
