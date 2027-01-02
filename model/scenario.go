@@ -33,9 +33,10 @@ type event struct {
 // Operation is the immutable intent. Delivery ID and time are deliberately
 // outside it. An opening keeps its own original application cutoff.
 type Operation struct {
-	Choose *choice      `json:"choose,omitempty"`
-	Sale   *saleRequest `json:"sale,omitempty"`
-	Hire   *hiring      `json:"hire,omitempty"`
+	Close  *closeRequest `json:"close,omitempty"`
+	Choose *choice       `json:"choose,omitempty"`
+	Sale   *saleRequest  `json:"sale,omitempty"`
+	Hire   *hiring       `json:"hire,omitempty"`
 	trialOps
 	Business *businessRequest `json:"business,omitempty"`
 	Eat      *string          `json:"eat,omitempty"`
@@ -56,6 +57,9 @@ type openingData struct {
 }
 
 func (op Operation) kind() string {
+	if op.Close != nil {
+		return "close"
+	}
 	if op.Choose != nil {
 		return "choose"
 	}
@@ -88,6 +92,12 @@ func (op Operation) kind() string {
 }
 
 func (op Operation) validate() error {
+	if r := op.Close; r != nil {
+		if !validID(op.Intent) || op != (Operation{Close: r, Intent: op.Intent, Expected: op.Expected}) || op.Expected == nil || !(r.valid()) {
+			return errors.New("проверьте реквизиты close")
+		}
+		return nil
+	}
 	if q := op.Choose; q != nil {
 		if !validID(op.Intent) || op != (Operation{Choose: q, Intent: op.Intent, Expected: op.Expected}) || op.Expected == nil || !validID(q.Profile) || q.Fast == nil || q.Portions == nil {
 			return errors.New("проверьте выбор работы")
@@ -156,6 +166,9 @@ func (op Operation) validate() error {
 }
 
 func (op Operation) profileID() string {
+	if op.Close != nil {
+		return op.Close.Profile
+	}
 	if op.Choose != nil {
 		return op.Choose.Profile
 	}
@@ -213,7 +226,8 @@ type scenarioResult struct {
 }
 
 func simulate(in scenario) (scenarioResult, error) {
-	withExchange := in.Version == exchangeVersion
+	withClose := in.Version == rightsVersion
+	withExchange := withClose || in.Version == exchangeVersion
 	withSale := withExchange || in.Version == saleVersion
 	withHire := withSale || in.Version == hireVersion
 	withBusiness := withHire || in.Version == businessVersion
@@ -231,6 +245,9 @@ func simulate(in scenario) (scenarioResult, error) {
 	m.warehouse = in.Version != scenarioVersion
 	results := make([]actionResult, 0, len(in.Actions))
 	for i, a := range in.Actions {
+		if !withClose && a.Register != nil && a.Register.Close != nil {
+			return scenarioResult{}, errors.New("нужна версия с close")
+		}
 		if e := a.Register; !withExchange && e != nil && (e.Choose != nil || e.Hire != nil && e.Hire.Long) {
 			return scenarioResult{}, errors.New("нужна версия с биржей")
 		}
@@ -295,6 +312,13 @@ func simulate(in scenario) (scenarioResult, error) {
 		out.Summary += businessSummary(inv)
 		if withHire {
 			out.Summary += fmt.Sprintf(" Занято мест %d, обеспечено ставок на %d.", len(inv.Shifts), inv.ShiftObligations)
+		}
+	}
+	if withClose {
+		for _, b := range inv.Bakeries {
+			if inv.Profiles[b.Owner].Wallet+b.Cash < buyoutLimit {
+				out.Summary += fmt.Sprintf(" После закрытия %s для новой точки не хватит %d.", b.ID, buyoutLimit-b.Cash-inv.Profiles[b.Owner].Wallet)
+			}
 		}
 	}
 	if withExchange {
