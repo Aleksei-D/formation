@@ -76,6 +76,9 @@ func (m *timeline) nextLoaves(id string, skip, count int) []loaf {
 	}
 	for _, row := range m.journal {
 		c := row.Changes.Trial
+		if x := row.Changes.Close; x != nil {
+			c = &trialChange{Recipient: x.Profile, Delivered: x.Delivered}
+		}
 		if s := row.Changes.Sale; s != nil {
 			c = &trialChange{Recipient: s.Recipient, Delivered: s.Delivered}
 		}

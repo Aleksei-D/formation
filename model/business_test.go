@@ -61,7 +61,7 @@ func auditBusiness(t *testing.T, rows []entry, receipts []outcome) {
 		if r.Original == 0 {
 			x := receipts[ri]
 			ri++
-			if !reflect.DeepEqual(x.Sale, r.Changes.Sale) || !reflect.DeepEqual(x.Shift, r.Changes.Shift) || x.Position != r.Position || x.State != r.After || x.ID != r.Intent || x.Status != r.Status || x.Error != r.Error || !reflect.DeepEqual(x.Business, r.Changes.Business) || !reflect.DeepEqual(x.Trial, r.Changes.Trial) || !reflect.DeepEqual(x.Food, r.Changes.Food) || !reflect.DeepEqual(x.Work, r.Changes.Work) {
+			if !reflect.DeepEqual(x.Close, r.Changes.Close) || !reflect.DeepEqual(x.Sale, r.Changes.Sale) || !reflect.DeepEqual(x.Shift, r.Changes.Shift) || x.Position != r.Position || x.State != r.After || x.ID != r.Intent || x.Status != r.Status || x.Error != r.Error || !reflect.DeepEqual(x.Business, r.Changes.Business) || !reflect.DeepEqual(x.Trial, r.Changes.Trial) || !reflect.DeepEqual(x.Food, r.Changes.Food) || !reflect.DeepEqual(x.Work, r.Changes.Work) {
 				t.Fatal("receipt", i)
 			}
 		} else if rows[r.Original-1].Intent != r.Intent {
@@ -137,6 +137,12 @@ func auditBusiness(t *testing.T, rows []entry, receipts []outcome) {
 		}
 		if c := r.Changes.Sale; c != nil {
 			money[c.Recipient] -= c.Payment
+		}
+		if c := r.Changes.Close; c != nil {
+			money[c.Profile] += c.Refund
+			grain -= c.Grain
+			bread -= c.Bread
+			removed += c.Removed
 		}
 		sum, loaves, stock := inv.Fund+inv.Reserved+inv.Bookings+inv.ShiftObligations, 0, 0
 		for id, p := range inv.Profiles {

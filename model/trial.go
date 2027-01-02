@@ -139,7 +139,7 @@ func (m *timeline) bake(id string, p profile, number int) changes {
 		s.Batch, s.Free = job.Job, yieldBread
 		c.Reserved, c.Produced, c.Free = -job.Grain, yieldBread, yieldBread
 		p.Experience++
-		if p.Buyout < buyoutLimit {
+		if !p.PreparationUsed && p.Buyout < buyoutLimit {
 			p.Buyout++
 		}
 	} else {
