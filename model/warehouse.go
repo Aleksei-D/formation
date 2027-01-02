@@ -94,6 +94,15 @@ func (m *timeline) work(op Operation) (changes, error) {
 	if !p.Joined || p.Away {
 		return changes{}, errors.New("нужен вход профиля")
 	}
+	if op.trialOps != (trialOps{}) {
+		return m.trial(op, id, p)
+	}
+	if p.Trial != nil && p.Trial.Active != nil {
+		if op.Touch == nil {
+			return changes{}, errors.New("профиль уже занят")
+		}
+		return m.bakeTouch(id, p, *op.Touch)
+	}
 	var w warehouseState
 	if p.Warehouse != nil {
 		w = *p.Warehouse
@@ -170,7 +179,14 @@ func (m *timeline) executeDeadline(item scheduled) {
 	d := item.Deadline
 	inv := &m.world.inventory
 	p := inv.Profiles[d.Profile]
-	if p.Warehouse == nil || d.At != m.timestamp() {
+	if d.At != m.timestamp() {
+		return
+	}
+	if d.Kind == bakeStep || d.Kind == grainRelease {
+		m.trialDeadline(item, p)
+		return
+	}
+	if p.Warehouse == nil {
 		return
 	}
 	w := *p.Warehouse
@@ -191,9 +207,13 @@ func (m *timeline) executeDeadline(item scheduled) {
 	default:
 		return
 	}
+	m.recordDeadline(item, changes{Work: delta})
+}
+func (m *timeline) recordDeadline(item scheduled, delta changes) {
+	d := item.Deadline
 	m.version++
 	pos := len(m.journal) + 1
 	m.journal = append(m.journal, entry{Position: pos, Registration: item.Registration, At: d.At, Kind: d.Kind, ID: d.ID, Intent: d.ID,
-		Before: m.version - 1, After: m.version, Status: "accepted", Changes: changes{Work: delta}, Inventory: *inv})
-	m.receipts = append(m.receipts, outcome{ID: d.ID, Position: pos, State: m.version, Status: "accepted", Work: delta})
+		Before: m.version - 1, After: m.version, Status: "accepted", Changes: delta, Inventory: m.world.inventory})
+	m.receipts = append(m.receipts, outcome{ID: d.ID, Position: pos, State: m.version, Status: "accepted", Work: delta.Work, Trial: delta.Trial})
 }
