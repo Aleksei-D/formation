@@ -33,6 +33,7 @@ type event struct {
 // Operation is the immutable intent. Delivery ID and time are deliberately
 // outside it. An opening keeps its own original application cutoff.
 type Operation struct {
+	Hire *hiring `json:"hire,omitempty"`
 	trialOps
 	Business *businessRequest `json:"business,omitempty"`
 	Eat      *string          `json:"eat,omitempty"`
@@ -54,6 +55,8 @@ type openingData struct {
 
 func (op Operation) kind() string {
 	switch {
+	case op.Hire != nil:
+		return "hire"
 	case op.Business != nil:
 		return "business"
 	case op.Eat != nil:
@@ -79,6 +82,12 @@ func (op Operation) kind() string {
 func (op Operation) validate() error {
 	if !validID(op.Intent) {
 		return errors.New("нужен номер намерения")
+	}
+	if h := op.Hire; h != nil {
+		if op != (Operation{Hire: h, Intent: op.Intent, Expected: op.Expected}) || op.Expected == nil || !validID(h.Profile) || !validID(h.Bakery) || !(h.Action == "post" && h.Place == "" || h.Action == "take" && validID(h.Place)) {
+			return errors.New("нужна одна команда найма с условиями")
+		}
+		return nil
 	}
 	if b := op.Business; b != nil {
 		if op != (Operation{Business: b, Intent: op.Intent, Expected: op.Expected}) || op.Expected == nil || !validID(b.Profile) {
@@ -127,6 +136,9 @@ func (op Operation) validate() error {
 }
 
 func (op Operation) profileID() string {
+	if op.Hire != nil {
+		return op.Hire.Profile
+	}
 	if op.Business != nil {
 		return op.Business.Profile
 	}
@@ -174,7 +186,8 @@ type scenarioResult struct {
 }
 
 func simulate(in scenario) (scenarioResult, error) {
-	withBusiness := in.Version == businessVersion
+	withHire := in.Version == hireVersion
+	withBusiness := withHire || in.Version == businessVersion
 	withFood := withBusiness || in.Version == foodVersion
 	withTrial := withFood || in.Version == trialVersion
 	if (in.Version != scenarioVersion && in.Version != warehouseVersion && !withTrial) || in.Rules != "2.0-rc.8" || !validID(in.World) || in.Actions == nil {
@@ -188,6 +201,9 @@ func simulate(in scenario) (scenarioResult, error) {
 	m.warehouse = in.Version != scenarioVersion
 	results := make([]actionResult, 0, len(in.Actions))
 	for i, a := range in.Actions {
+		if !withHire && a.Register != nil && a.Register.Hire != nil {
+			return scenarioResult{}, errors.New("наём требует FM-007/v1")
+		}
 		if e := a.Register; e != nil && !withBusiness && e.Business != nil {
 			return scenarioResult{}, errors.New("предприятие требует FM-006/v1")
 		}
@@ -241,6 +257,9 @@ func simulate(in scenario) (scenarioResult, error) {
 	}
 	if withBusiness {
 		out.Summary += businessSummary(inv)
+		if withHire {
+			out.Summary += fmt.Sprintf(" Занято мест %d, обеспечено ставок на %d.", len(inv.Shifts), inv.ShiftObligations)
+		}
 	}
 	return out, nil
 }

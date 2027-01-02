@@ -41,6 +41,7 @@ type receipt struct {
 }
 
 type profile struct {
+	Shift              string          `json:"shift,omitempty"`
 	Food               *foodState      `json:"food,omitempty"`
 	Trial              *trialState     `json:"trial,omitempty"`
 	Joined             bool            `json:"joined,omitempty"`
@@ -77,6 +78,7 @@ type sources struct {
 }
 
 type inventory struct {
+	Shifts           map[string]shift   `json:"shifts,omitempty"`
 	Profiles         map[string]profile `json:"profiles"`
 	Bakeries         []bakery           `json:"bakeries"`
 	Fund             int                `json:"fund"`

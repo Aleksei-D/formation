@@ -168,7 +168,8 @@ func (m *timeline) business(op Operation, p profile) (changes, error) {
 	if c.Grain > p.GrainRemaining {
 		return changes{}, errors.New("превышена квота зерна")
 	}
-	if c.Grain+b.Grain > grainCapacity {
+	_, held, _ := inv.held(b.ID)
+	if c.Grain+b.Grain+held > grainCapacity {
 		return changes{}, errors.New("нет места для зерна")
 	}
 	if b.Cash < cost {
