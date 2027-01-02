@@ -1,0 +1,110 @@
+{
+  "version": "FM-002/v1",
+  "rules": "2.0-rc.8",
+  "world": "M4",
+  "initial": "2027-01-01T23:59:59.999999998Z",
+  "actions": [
+    {
+      "register": {
+        "id": "enter",
+        "at": "2027-01-02T00:00:00Z",
+        "intent": "join-D",
+        "join": "D",
+        "expected": 1
+      }
+    },
+    {
+      "register": {
+        "id": "world",
+        "at": "2027-01-02T00:00:00Z",
+        "intent": "start-1",
+        "open": {
+          "at": "2027-01-02T00:00:00Z",
+          "applications": [],
+          "draw": []
+        }
+      }
+    },
+    {
+      "register": {
+        "id": "old",
+        "at": "2027-01-02T00:00:00Z",
+        "intent": "stale",
+        "join": "E",
+        "expected": 0
+      }
+    },
+    {
+      "advance": "2027-01-01T23:59:59.999999999Z"
+    },
+    {
+      "advance": "2027-01-02T00:00:00Z"
+    },
+    {
+      "register": {
+        "id": "world",
+        "at": "2027-01-02T00:00:00Z",
+        "intent": "start-1",
+        "open": {
+          "at": "2027-01-02T00:00:00Z",
+          "applications": [],
+          "draw": []
+        }
+      }
+    },
+    {
+      "register": {
+        "id": "away",
+        "at": "2027-01-02T00:00:00.000000001Z",
+        "intent": "leave",
+        "leave": "D",
+        "expected": 2
+      }
+    },
+    {
+      "register": {
+        "id": "again",
+        "at": "2027-01-02T00:00:00.000000002Z",
+        "intent": "join-D",
+        "join": "D",
+        "expected": 1
+      }
+    },
+    {
+      "register": {
+        "id": "changed",
+        "at": "2027-01-02T00:00:00.000000002Z",
+        "intent": "join-D",
+        "join": "B",
+        "expected": 1
+      }
+    },
+    {
+      "register": {
+        "id": "lookup",
+        "at": "2027-01-02T00:00:00.000000003Z",
+        "intent": "start-1",
+        "open": {
+          "at": "2027-01-02T00:00:00Z",
+          "applications": [],
+          "draw": []
+        }
+      }
+    },
+    {
+      "register": {
+        "id": "future",
+        "at": "2027-01-02T00:00:00.000000005Z",
+        "intent": "later",
+        "join": "F",
+        "expected": 3
+      }
+    },
+    {
+      "advance": "2027-01-02T00:00:00.000000001Z"
+    },
+    {
+      "advance": "2027-01-02T00:00:00.000000003Z"
+    }
+  ]
+}
