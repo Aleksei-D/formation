@@ -1,0 +1,17 @@
+{
+  "version":"FM-003/v1", "rules":"2.0-rc.8", "world":"M1", "initial":"2027-01-02T23:59:00Z",
+  "actions":[
+    {"register":{"id":"open","at":"2027-01-02T23:59:00Z","intent":"open","open":{"at":"2027-01-02T23:59:00Z","applications":[],"draw":[]}}},
+    {"register":{"id":"a","at":"2027-01-02T23:59:00Z","intent":"a","expected":1,"join":"A"}},
+    {"register":{"id":"work","at":"2027-01-02T23:59:00Z","intent":"work","expected":2,"start":"A"}},
+    {"register":{"id":"touch1","at":"2027-01-02T23:59:05Z","intent":"touch1","expected":3,"touch":{"profile":"A","job":"work","number":1}}},
+    {"register":{"id":"touch2","at":"2027-01-02T23:59:06Z","intent":"touch2","expected":5,"touch":{"profile":"A","job":"work","number":2}}},
+    {"register":{"id":"touch3","at":"2027-01-02T23:59:07Z","intent":"touch3","expected":6,"touch":{"profile":"A","job":"work","number":3}}},
+    {"register":{"id":"touch4","at":"2027-01-02T23:59:08Z","intent":"touch4","expected":7,"touch":{"profile":"A","job":"work","number":4}}},
+    {"register":{"id":"touch5","at":"2027-01-02T23:59:09Z","intent":"touch5","expected":8,"touch":{"profile":"A","job":"work","number":5}}},
+    {"register":{"id":"touch6","at":"2027-01-02T23:59:10Z","intent":"touch6","expected":9,"touch":{"profile":"A","job":"work","number":6}}},
+    {"advance":"2027-01-02T23:59:10Z"},
+    {"register":{"id":"late","at":"2027-01-02T23:59:24Z","intent":"late","expected":13,"touch":{"profile":"A","job":"work","number":7}}},
+    {"advance":"2027-01-02T23:59:24Z"}
+  ]
+}

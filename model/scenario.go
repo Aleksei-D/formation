@@ -33,6 +33,8 @@ type event struct {
 // Operation is the immutable intent. Delivery ID and time are deliberately
 // outside it. An opening keeps its own original application cutoff.
 type Operation struct {
+	Start    *string      `json:"start,omitempty"`
+	Touch    *touch       `json:"touch,omitempty"`
 	Intent   string       `json:"intent"`
 	Expected *uint64      `json:"expected,omitempty"`
 	Open     *openingData `json:"open,omitempty"`
@@ -48,6 +50,10 @@ type openingData struct {
 
 func (op Operation) kind() string {
 	switch {
+	case op.Start != nil:
+		return "start"
+	case op.Touch != nil:
+		return "touch"
 	case op.Open != nil:
 		return "open"
 	case op.Join != nil:
@@ -60,6 +66,15 @@ func (op Operation) kind() string {
 func (op Operation) validate() error {
 	if !validID(op.Intent) {
 		return errors.New("нужен номер намерения")
+	}
+	if op.Start != nil || op.Touch != nil {
+		if op.Start != nil && op.Touch != nil || op.Open != nil || op.Join != nil || op.Leave != nil || op.Expected == nil || !validID(op.profileID()) {
+			return errors.New("нужна одна команда склада с профилем и версией")
+		}
+		if t := op.Touch; t != nil && (!validID(t.Job) || t.Number < 1) {
+			return errors.New("нужны номер работы и положительный номер касания")
+		}
+		return nil
 	}
 	if op.Open != nil {
 		if op.Expected != nil || op.Join != nil || op.Leave != nil || op.Open.Applications == nil || op.Open.Draw == nil {
@@ -78,6 +93,12 @@ func (op Operation) validate() error {
 }
 
 func (op Operation) profileID() string {
+	if op.Start != nil {
+		return *op.Start
+	}
+	if op.Touch != nil {
+		return op.Touch.Profile
+	}
 	if op.Join != nil {
 		return *op.Join
 	}
@@ -106,16 +127,22 @@ type scenarioResult struct {
 }
 
 func simulate(in scenario) (scenarioResult, error) {
-	if in.Version != scenarioVersion || in.Rules != "2.0-rc.8" || !validID(in.World) || in.Actions == nil {
-		return scenarioResult{}, errors.New("нужны FM-002/v1, правила 2.0-rc.8, ID мира и действия")
+	if (in.Version != scenarioVersion && in.Version != warehouseVersion) || in.Rules != "2.0-rc.8" || !validID(in.World) || in.Actions == nil {
+		return scenarioResult{}, errors.New("нужны FM-002/v1 или FM-003/v1, правила 2.0-rc.8, ID мира и действия")
 	}
 	now, err := utc(in.Initial)
 	if err != nil {
 		return scenarioResult{}, err
 	}
 	m := newTimeline(now, in.World, in.Rules)
+	if in.Version == warehouseVersion {
+		m.warehouse = true
+	}
 	results := make([]actionResult, 0, len(in.Actions))
 	for i, a := range in.Actions {
+		if a.Register != nil && in.Version == scenarioVersion && (a.Register.Start != nil || a.Register.Touch != nil) {
+			return scenarioResult{}, errors.New("склад требует FM-003/v1")
+		}
 		var status string
 		var err error
 		switch {
@@ -136,12 +163,16 @@ func simulate(in scenario) (scenarioResult, error) {
 	}
 	m.order()
 	inv := m.world.inventory
-	return scenarioResult{
-		Version: scenarioVersion, Input: in, Clock: m.timestamp(), State: m.version, Actions: results,
+	out := scenarioResult{
+		Version: in.Version, Input: in, Clock: m.timestamp(), State: m.version, Actions: results,
 		Queue: m.pending, Journal: m.journal, Receipts: m.receipts, Inventory: inv,
 		Summary: fmt.Sprintf("Мир %s. Время %s, событий %d, в очереди %d, пекарен %d, на зарплаты %d монет, зерна %d.",
 			in.World, m.timestamp(), len(m.journal), len(m.pending), len(inv.Bakeries), inv.Sources.OpeningCoins, inv.Sources.OpeningGrain),
-	}, nil
+	}
+	if in.Version == warehouseVersion {
+		out.Summary += fmt.Sprintf(" Склад. Фонд %d, резерв %d, выпущено %d, выплачено %d.", inv.Fund, inv.Reserved, inv.Sources.WarehouseCoins, m.paid)
+	}
+	return out, nil
 }
 
 // RunScenario runs exactly one versioned document in a fresh world.
