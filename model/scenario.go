@@ -33,7 +33,8 @@ type event struct {
 // Operation is the immutable intent. Delivery ID and time are deliberately
 // outside it. An opening keeps its own original application cutoff.
 type Operation struct {
-	Hire *hiring `json:"hire,omitempty"`
+	Sale *saleRequest `json:"sale,omitempty"`
+	Hire *hiring      `json:"hire,omitempty"`
 	trialOps
 	Business *businessRequest `json:"business,omitempty"`
 	Eat      *string          `json:"eat,omitempty"`
@@ -54,6 +55,9 @@ type openingData struct {
 }
 
 func (op Operation) kind() string {
+	if op.Sale != nil {
+		return "sale"
+	}
 	switch {
 	case op.Hire != nil:
 		return "hire"
@@ -80,6 +84,12 @@ func (op Operation) kind() string {
 }
 
 func (op Operation) validate() error {
+	if r := op.Sale; r != nil {
+		if !validID(op.Intent) || op != (Operation{Sale: r, Intent: op.Intent, Expected: op.Expected}) || op.Expected == nil || !(r.valid()) {
+			return errors.New("проверьте реквизиты sale")
+		}
+		return nil
+	}
 	if !validID(op.Intent) {
 		return errors.New("нужен номер намерения")
 	}
@@ -136,6 +146,9 @@ func (op Operation) validate() error {
 }
 
 func (op Operation) profileID() string {
+	if op.Sale != nil {
+		return op.Sale.Profile
+	}
 	if op.Hire != nil {
 		return op.Hire.Profile
 	}
@@ -186,7 +199,8 @@ type scenarioResult struct {
 }
 
 func simulate(in scenario) (scenarioResult, error) {
-	withHire := in.Version == hireVersion
+	withSale := in.Version == saleVersion
+	withHire := withSale || in.Version == hireVersion
 	withBusiness := withHire || in.Version == businessVersion
 	withFood := withBusiness || in.Version == foodVersion
 	withTrial := withFood || in.Version == trialVersion
@@ -201,6 +215,9 @@ func simulate(in scenario) (scenarioResult, error) {
 	m.warehouse = in.Version != scenarioVersion
 	results := make([]actionResult, 0, len(in.Actions))
 	for i, a := range in.Actions {
+		if !withSale && a.Register != nil && a.Register.Sale != nil {
+			return scenarioResult{}, errors.New("нужна версия с sale")
+		}
 		if !withHire && a.Register != nil && a.Register.Hire != nil {
 			return scenarioResult{}, errors.New("наём требует FM-007/v1")
 		}
