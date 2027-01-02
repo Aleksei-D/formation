@@ -20,6 +20,7 @@ type offer struct {
 	Recipient string `json:"recipient"`
 }
 type choice struct {
+	Lunch    string `json:"lunch,omitempty"`
 	Profile  string `json:"profile"`
 	Offer    offer  `json:"offer"`
 	Fast     *int   `json:"fast"`
@@ -83,6 +84,13 @@ func (m *timeline) choose(op Operation, p profile) (changes, error) {
 	p, c, err := m.consume(q.Profile, p, o.Base, fast, n)
 	if err != nil {
 		return changes{}, err
+	}
+	if q.Lunch != "" {
+		p.Meal, err = m.selectMeal(p, c, op.Intent, q.Lunch)
+		if err != nil {
+			return changes{}, err
+		}
+		c.Meal = p.Meal
 	}
 	// Food changes are local copies until the chosen start has succeeded.
 	var d changes

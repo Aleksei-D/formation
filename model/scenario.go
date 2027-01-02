@@ -241,6 +241,7 @@ type actionResult struct {
 }
 
 type scenarioResult struct {
+	Hints     map[string]string  `json:"hints,omitempty"`
 	Board     map[string][]offer `json:"board,omitempty"`
 	Version   string             `json:"version"`
 	Input     scenario           `json:"input"`
@@ -255,7 +256,8 @@ type scenarioResult struct {
 }
 
 func simulate(in scenario) (scenarioResult, error) {
-	withSolo := in.Version == soloVersion
+	withMeals := in.Version == mealVersion
+	withSolo := withMeals || in.Version == soloVersion
 	withBooking := withSolo || in.Version == bookingVersion
 	withPair := withBooking || in.Version == pairVersion
 	withClose := withPair || in.Version == rightsVersion
@@ -266,7 +268,7 @@ func simulate(in scenario) (scenarioResult, error) {
 	withFood := withBusiness || in.Version == foodVersion
 	withTrial := withFood || in.Version == trialVersion
 	if (in.Version != scenarioVersion && in.Version != warehouseVersion && !withTrial) || in.Rules != "2.0-rc.8" || !validID(in.World) || in.Actions == nil {
-		return scenarioResult{}, errors.New("нужен формат FM-002/v1–FM-014/v1, правила 2.0-rc.8, ID мира и действия")
+		return scenarioResult{}, errors.New("нужен формат FM-002/v1–FM-016/v1, правила 2.0-rc.8, ID мира и действия")
 	}
 	now, err := utc(in.Initial)
 	if err != nil {
@@ -277,6 +279,9 @@ func simulate(in scenario) (scenarioResult, error) {
 	m.warehouse = in.Version != scenarioVersion
 	results := make([]actionResult, 0, len(in.Actions))
 	for i, a := range in.Actions {
+		if e := a.Register; !withMeals && e != nil && (e.Choose != nil && e.Choose.Lunch != "" || e.Solo != nil && (e.Solo.Lunch != "" || e.Solo.Action == "rent")) {
+			return scenarioResult{}, errors.New("нужна версия с обедом")
+		}
 		if !withSolo && a.Register != nil && a.Register.Solo != nil {
 			return scenarioResult{}, errors.New("нужна версия с solo")
 		}
@@ -369,6 +374,14 @@ func simulate(in scenario) (scenarioResult, error) {
 		for _, b := range inv.Bakeries {
 			if inv.Profiles[b.Owner].Wallet+b.Cash < buyoutLimit {
 				out.Summary += fmt.Sprintf(" После закрытия %s для новой точки не хватит %d.", b.ID, buyoutLimit-b.Cash-inv.Profiles[b.Owner].Wallet)
+			}
+		}
+	}
+	if withMeals {
+		out.Hints = map[string]string{}
+		for id := range inv.Profiles {
+			if hint := inv.hint(id); hint != "" {
+				out.Hints[id] = hint
 			}
 		}
 	}

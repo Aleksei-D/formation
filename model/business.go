@@ -88,6 +88,9 @@ func (p profile) roomPrice() int {
 }
 
 func (q openingQuote) check(p profile) error {
+	if p.Meal != nil && p.Meal.Choice == "plan" {
+		return errors.New("дождитесь расчёта плана")
+	}
 	if p.Business != "" || p.Role != "worker" {
 		return errors.New("предприятие уже открыто")
 	}

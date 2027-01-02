@@ -11,6 +11,7 @@ import (
 const soloVersion = "FM-014/v1"
 
 type soloRequest struct {
+	Lunch    string `json:"lunch,omitempty"`
 	Profile  string `json:"profile"`
 	Action   string `json:"action"`
 	Bakery   string `json:"bakery,omitempty"`
@@ -47,6 +48,7 @@ func (q soloRequest) valid() bool {
 			if q.Offer == nil || q.Offer.Place == "" {
 				return false
 			}
+			x.Lunch = q.Lunch
 			x.Offer, x.Fast, x.Portions = q.Offer, q.Fast, q.Portions
 		}
 	case "bake", "gather", "pause", "restart":
@@ -60,6 +62,8 @@ func (q soloRequest) valid() bool {
 		if q.Action == "bake" {
 			x.Long = q.Long
 		}
+	case "rent":
+		x.Fast, x.Portions = q.Fast, q.Portions
 	case "train":
 	default:
 		return false
@@ -82,6 +86,9 @@ func (m *timeline) solo(op Operation, p profile) (changes, error) {
 	}
 	if p.busy() {
 		return changes{}, errors.New("профиль уже занят")
+	}
+	if q.Action == "rent" {
+		return m.rentFast(op, p)
 	}
 	if q.Action == "resume" {
 		if p.Draft == nil || p.Draft.Work.Job != q.Job {
@@ -166,7 +173,7 @@ func (m *timeline) replaceWork(op Operation, p profile) (changes, error) {
 	f.Active = nil
 	p.Food = &f
 	p.Draft = &draft{j, next.Sub(m.now), m.now.Sub(started)}
-	op.Choose = &choice{Profile: q.Profile, Offer: *q.Offer, Fast: &q.Fast, Portions: &q.Portions}
+	op.Choose = &choice{Lunch: q.Lunch, Profile: q.Profile, Offer: *q.Offer, Fast: &q.Fast, Portions: &q.Portions}
 	d, err := m.choose(op, p)
 	if err != nil {
 		return changes{}, err
