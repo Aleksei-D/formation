@@ -41,6 +41,7 @@ type receipt struct {
 }
 
 type profile struct {
+	Food               *foodState      `json:"food,omitempty"`
 	Trial              *trialState     `json:"trial,omitempty"`
 	Joined             bool            `json:"joined,omitempty"`
 	Role               string          `json:"role"`

@@ -34,13 +34,15 @@ type event struct {
 // outside it. An opening keeps its own original application cutoff.
 type Operation struct {
 	trialOps
-	Start    *string      `json:"start,omitempty"`
-	Touch    *touch       `json:"touch,omitempty"`
-	Intent   string       `json:"intent"`
-	Expected *uint64      `json:"expected,omitempty"`
-	Open     *openingData `json:"open,omitempty"`
-	Join     *string      `json:"join,omitempty"`
-	Leave    *string      `json:"leave,omitempty"`
+	Eat      *string         `json:"eat,omitempty"`
+	Prepare  *prepareRequest `json:"prepare,omitempty"`
+	Start    *string         `json:"start,omitempty"`
+	Touch    *touch          `json:"touch,omitempty"`
+	Intent   string          `json:"intent"`
+	Expected *uint64         `json:"expected,omitempty"`
+	Open     *openingData    `json:"open,omitempty"`
+	Join     *string         `json:"join,omitempty"`
+	Leave    *string         `json:"leave,omitempty"`
 }
 
 type openingData struct {
@@ -51,6 +53,10 @@ type openingData struct {
 
 func (op Operation) kind() string {
 	switch {
+	case op.Eat != nil:
+		return "eat"
+	case op.Prepare != nil:
+		return "prepare"
 	case op.Start != nil:
 		return "start"
 	case op.Touch != nil:
@@ -70,6 +76,15 @@ func (op Operation) kind() string {
 func (op Operation) validate() error {
 	if !validID(op.Intent) {
 		return errors.New("нужен номер намерения")
+	}
+	if op.Eat != nil || op.Prepare != nil {
+		if op.Eat != nil && op.Prepare != nil || op.trialOps != (trialOps{}) || op.Open != nil || op.Join != nil || op.Leave != nil || op.Start != nil || op.Touch != nil || op.Expected == nil || !validID(op.profileID()) {
+			return errors.New("нужна одна команда еды или подготовки с профилем и версией")
+		}
+		if r := op.Prepare; r != nil && (r.Fast == nil || r.Portions == nil) {
+			return errors.New("подтвердите число ускорений и новых порций")
+		}
+		return nil
 	}
 	if kind, profile, valid := op.command(); kind != "" {
 		if !valid || !validID(profile) || op.Expected == nil || op.Start != nil || op.Touch != nil || op.Open != nil || op.Join != nil || op.Leave != nil {
@@ -103,6 +118,12 @@ func (op Operation) validate() error {
 }
 
 func (op Operation) profileID() string {
+	if op.Eat != nil {
+		return *op.Eat
+	}
+	if op.Prepare != nil {
+		return op.Prepare.Profile
+	}
 	if op.Start != nil {
 		return *op.Start
 	}
@@ -141,8 +162,10 @@ type scenarioResult struct {
 }
 
 func simulate(in scenario) (scenarioResult, error) {
-	if (in.Version != scenarioVersion && in.Version != warehouseVersion && in.Version != trialVersion) || in.Rules != "2.0-rc.8" || !validID(in.World) || in.Actions == nil {
-		return scenarioResult{}, errors.New("нужны FM-002/v1, FM-003/v1 или FM-004/v1, правила 2.0-rc.8, ID мира и действия")
+	withFood := in.Version == foodVersion
+	withTrial := withFood || in.Version == trialVersion
+	if (in.Version != scenarioVersion && in.Version != warehouseVersion && !withTrial) || in.Rules != "2.0-rc.8" || !validID(in.World) || in.Actions == nil {
+		return scenarioResult{}, errors.New("нужны FM-002/v1, FM-003/v1, FM-004/v1 или FM-005/v1, правила 2.0-rc.8, ID мира и действия")
 	}
 	now, err := utc(in.Initial)
 	if err != nil {
@@ -152,7 +175,10 @@ func simulate(in scenario) (scenarioResult, error) {
 	m.warehouse = in.Version != scenarioVersion
 	results := make([]actionResult, 0, len(in.Actions))
 	for i, a := range in.Actions {
-		if a.Register != nil && in.Version != trialVersion && a.Register.trialOps != (trialOps{}) {
+		if e := a.Register; e != nil && !withFood && (e.Eat != nil || e.Prepare != nil) {
+			return scenarioResult{}, errors.New("еда и подготовка требуют FM-005/v1")
+		}
+		if a.Register != nil && !withTrial && a.Register.trialOps != (trialOps{}) {
 			return scenarioResult{}, errors.New("пробная партия требует FM-004/v1")
 		}
 		if a.Register != nil && in.Version == scenarioVersion && (a.Register.Start != nil || a.Register.Touch != nil) {
@@ -187,8 +213,11 @@ func simulate(in scenario) (scenarioResult, error) {
 	if m.warehouse {
 		out.Summary += fmt.Sprintf(" Склад. Фонд %d, резерв %d, выпущено %d, выплачено %d.", inv.Fund, inv.Reserved, inv.Sources.WarehouseCoins, m.paid)
 	}
-	if in.Version == trialVersion {
+	if withTrial {
 		out.Summary += trialSummary(m.journal)
+	}
+	if withFood {
+		out.Summary += foodSummary(inv)
 	}
 	return out, nil
 }

@@ -132,6 +132,7 @@ func (m *timeline) advance(target string) error {
 // Receipts are created once per intent, including refusals. A replay
 // references its original position and carries no new movements.
 type outcome struct {
+	Food     *foodChange  `json:"food,omitempty"`
 	Trial    *trialChange `json:"trial,omitempty"`
 	Work     *workChange  `json:"work,omitempty"`
 	ID       string       `json:"intent"`
@@ -143,6 +144,7 @@ type outcome struct {
 }
 
 type changes struct {
+	Food     *foodChange  `json:"food,omitempty"`
 	Trial    *trialChange `json:"trial,omitempty"`
 	Work     *workChange  `json:"work,omitempty"`
 	Grants   []grant      `json:"grants,omitempty"`
@@ -189,7 +191,8 @@ func (m *timeline) execute(item scheduled) {
 				result.Opening = m.world.opening
 			}
 			result.Work, result.Trial = delta.Work, delta.Trial
-			if result.Opening != nil || delta.Presence != nil || delta.Work != nil || delta.Trial != nil {
+			result.Food = delta.Food
+			if result.Opening != nil || delta.Presence != nil || delta.Work != nil || delta.Trial != nil || delta.Food != nil {
 				m.version++
 			}
 		}
@@ -217,7 +220,7 @@ func (m *timeline) apply(op Operation) (changes, error) {
 		return changes{}, errors.New("ожидаемая версия не совпадает с текущей")
 	}
 	id := op.profileID()
-	if op.Start != nil || op.Touch != nil || op.trialOps != (trialOps{}) {
+	if op.Start != nil || op.Touch != nil || op.trialOps != (trialOps{}) || op.Eat != nil || op.Prepare != nil {
 		return m.work(op)
 	}
 	prev, known := m.world.inventory.Profiles[id]
