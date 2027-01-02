@@ -13,6 +13,7 @@ const shiftStep = "shift_step"
 const expirePlace = "expire_place"
 
 type hiring struct {
+	Long    bool   `json:"long,omitempty"`
 	Profile string `json:"profile"`
 	Bakery  string `json:"bakery"`
 	Wage    int    `json:"wage"`
@@ -23,15 +24,18 @@ type hiring struct {
 }
 
 type shift struct {
-	ID       string `json:"id"`
-	Bakery   string `json:"bakery"`
-	Until    string `json:"until"`
-	Targeted int    `json:"targeted"`
-	Cash     int    `json:"cash"`
-	Worker   string `json:"worker,omitempty"`
-	Progress int    `json:"progress"`
-	Touches  int    `json:"touches"`
-	Next     string `json:"next,omitempty"`
+	Long      bool   `json:"long,omitempty"`
+	Published int    `json:"published,omitempty"`
+	Fast      int    `json:"fast,omitempty"`
+	ID        string `json:"id"`
+	Bakery    string `json:"bakery"`
+	Until     string `json:"until"`
+	Targeted  int    `json:"targeted"`
+	Cash      int    `json:"cash"`
+	Worker    string `json:"worker,omitempty"`
+	Progress  int    `json:"progress"`
+	Touches   int    `json:"touches"`
+	Next      string `json:"next,omitempty"`
 }
 
 func (s shift) wage() int { return s.Targeted + s.Cash }
@@ -45,8 +49,8 @@ func (inv inventory) held(b string) (count, grain, bread int) {
 	for _, s := range inv.Shifts {
 		if s.Bakery == b {
 			count++
-			grain++
-			bread += 4
+			grain += s.units()
+			bread += 4 * s.units()
 		}
 	}
 	return
@@ -78,32 +82,42 @@ func (m *timeline) hire(op Operation, p profile) (changes, error) {
 		if trialLeft(p) != 0 {
 			return changes{}, errors.New("осталась личная партия")
 		}
+		units := 1
+		if r.Long {
+			units = 2
+		}
 		count, _, bread := inv.held(b.ID)
-		if count >= 2 || b.Bread+bread+4 > 16 || b.Grain < 1 || b.WagesOnly+b.Cash < r.Wage {
+		if count >= 2 || b.Bread+bread+4*units > 16 || b.Grain < units || b.WagesOnly+b.Cash < r.Wage {
 			return changes{}, errors.New("нет обеспечения места")
 		}
 		target := min(b.WagesOnly, r.Wage)
-		s := shift{ID: op.Intent, Bakery: b.ID, Until: r.Until, Targeted: target, Cash: r.Wage - target}
+		s := shift{Long: r.Long, ID: op.Intent, Bakery: b.ID, Until: r.Until, Targeted: target, Cash: r.Wage - target}
 		b.WagesOnly -= s.Targeted
 		b.Cash -= s.Cash
-		b.Grain--
+		if m.exchange {
+			s.Published = len(m.journal) + 1
+		}
+		b.Grain -= units
 		inv.ShiftObligations += s.wage()
 		m.schedule(expirePlace, b.Owner, s.ID, end)
 		return inv.commitShift(i, b, s, "posted"), nil
 	case "take":
 		s, ok := inv.Shifts[r.Place]
-		if !ok || s.Bakery != b.ID || s.Worker != "" || s.Until != r.Until || s.wage() != r.Wage {
+		if !ok || s.Long != r.Long || s.Bakery != b.ID || s.Worker != "" || s.Until != r.Until || s.wage() != r.Wage {
 			return changes{}, errors.New("вакансия изменилась")
 		}
 		if b.Owner == r.Profile || p.busy() {
 			return changes{}, errors.New("нужен другой свободный работник")
 		}
-		if m.now.Add(40*stepPeriod).Year() > 9999 {
+		if op.Choose != nil {
+			s.Fast = *op.Choose.Fast
+		}
+		if m.now.Add(time.Duration(40*s.units()-s.Fast*10)*stepPeriod+time.Duration(s.Fast*5)*fastPeriod).Year() > 9999 {
 			return changes{}, errors.New("срок вне UTC")
 		}
 		m.removeShiftDeadline(s.ID, expirePlace)
 		s.Worker = r.Profile
-		s.Next = m.schedule(shiftStep, s.Worker, s.ID, m.now.Add(stepPeriod))
+		s.Next = m.schedule(shiftStep, s.Worker, s.ID, m.now.Add(intervalAt(s.Progress, s.Fast)))
 		p.Shift = s.ID
 		inv.Profiles = maps.Clone(inv.Profiles)
 		inv.Profiles[s.Worker] = p
@@ -141,7 +155,7 @@ func (m *timeline) shiftDeadline(item scheduled) {
 	if d.Kind == expirePlace && s.Worker == "" && d.At == s.Until && b.Owner == d.Profile {
 		b.WagesOnly += s.Targeted
 		b.Cash += s.Cash
-		b.Grain++
+		b.Grain += s.units()
 		inv.ShiftObligations -= s.wage()
 		m.recordDeadline(item, inv.commitShift(i, b, s, "expired"))
 	} else if d.Kind == shiftStep && s.Next == d.At && s.Worker == d.Profile {
@@ -152,13 +166,18 @@ func (m *timeline) progressShift(s shift, tap int) changes {
 	inv := &m.world.inventory
 	i := inv.bakeryIndex(s.Bakery)
 	b := inv.Bakeries[i]
-	s.Progress++
+	prior := intervalAt(s.Progress, s.Fast)
+	s.Progress += stepAt(s.Progress, s.Fast)
 	if tap > 0 {
 		s.Touches = tap
 	}
-	if s.Progress < 40 {
-		if tap == 0 {
-			s.Next = m.schedule(shiftStep, s.Worker, s.ID, m.now.Add(stepPeriod))
+	if s.Progress < 40*s.units() {
+		changed := prior != intervalAt(s.Progress, s.Fast)
+		if changed && tap != 0 {
+			m.removeShiftDeadline(s.ID, shiftStep)
+		}
+		if tap == 0 || changed {
+			s.Next = m.schedule(shiftStep, s.Worker, s.ID, m.now.Add(intervalAt(s.Progress, s.Fast)))
 		}
 		return inv.commitShift(i, b, s, "step")
 	}
@@ -166,7 +185,7 @@ func (m *timeline) progressShift(s shift, tap int) changes {
 		m.removeShiftDeadline(s.ID, shiftStep)
 	}
 	s.Next = ""
-	b.Bread += 4
+	b.Bread += 4 * s.units()
 	p := inv.Profiles[s.Worker]
 	p.Wallet += s.wage()
 	p.Experience++

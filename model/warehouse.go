@@ -36,6 +36,7 @@ type slot struct {
 }
 
 type order struct {
+	Fast     bool   `json:"fast,omitempty"`
 	Job      string `json:"job"`
 	Source   string `json:"source"`
 	Progress int    `json:"progress"`
@@ -94,6 +95,9 @@ func (m *timeline) work(op Operation) (changes, error) {
 	if !p.Joined || p.Away {
 		return changes{}, errors.New("нужен вход профиля")
 	}
+	if op.Choose != nil {
+		return m.choose(op, p)
+	}
 	if op.Sale != nil {
 		return inv.sell(op, p)
 	}
@@ -131,6 +135,13 @@ func (m *timeline) work(op Operation) (changes, error) {
 		}
 		return m.bakeTouch(id, p, *op.Touch)
 	}
+	return m.warehouseAction(op, id, p, false)
+}
+func (m *timeline) startWarehouse(job, id string, p profile, fast bool) (changes, error) {
+	return m.warehouseAction(Operation{Intent: job, Start: &id}, id, p, fast)
+}
+func (m *timeline) warehouseAction(op Operation, id string, p profile, fast bool) (changes, error) {
+	inv := &m.world.inventory
 	var w warehouseState
 	if p.Warehouse != nil {
 		w = *p.Warehouse
@@ -165,7 +176,11 @@ func (m *timeline) work(op Operation) (changes, error) {
 	}
 	inv.Reserved++
 	job := op.Intent
-	w.Active = &order{Job: job, Source: source, Next: m.schedule(autoStep, id, job, m.now.Add(stepPeriod))}
+	period := stepPeriod
+	if fast {
+		period = fastPeriod
+	}
+	w.Active = &order{Fast: fast, Job: job, Source: source, Next: m.schedule(autoStep, id, job, m.now.Add(period))}
 	at := m.schedule(releaseSlot, id, job, release)
 	w.Releases = append(slices.Clone(w.Releases), slot{Job: job, At: at})
 	inv.saveWork(id, p, w)
@@ -177,7 +192,12 @@ func (m *timeline) work(op Operation) (changes, error) {
 func (m *timeline) progress(id string, p profile, w warehouseState, number int) *workChange {
 	inv := &m.world.inventory
 	job := *w.Active
+	period := stepPeriod
 	job.Progress++
+	if job.Fast {
+		job.Progress++
+		period = fastPeriod
+	}
 	change := &workChange{Profile: id, Job: job.Job, Progress: job.Progress, Touch: number}
 	if job.Progress == workTarget {
 		if number != 0 {
@@ -193,7 +213,7 @@ func (m *timeline) progress(id string, p profile, w warehouseState, number int) 
 		w.Active = nil
 	} else {
 		if number == 0 {
-			job.Next = m.schedule(autoStep, id, job.Job, m.now.Add(stepPeriod))
+			job.Next = m.schedule(autoStep, id, job.Job, m.now.Add(period))
 		} else {
 			job.Touches = number
 		}
