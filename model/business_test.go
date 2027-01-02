@@ -127,8 +127,8 @@ func auditBusiness(t *testing.T, rows []entry, receipts []outcome) {
 				obligations -= s.wage()
 			case "paid":
 				obligations -= s.wage()
-				grain--
-				bread += 4
+				grain -= s.units()
+				bread += 4 * s.units()
 				money[s.Worker] += s.wage()
 			}
 		}

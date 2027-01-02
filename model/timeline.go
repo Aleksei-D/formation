@@ -16,6 +16,7 @@ type scheduled struct {
 }
 
 type timeline struct {
+	exchange    bool
 	warehouse   bool // FM-003 onwards requires explicit entry before work
 	serial      int  // includes internally generated deadlines
 	paid        int
@@ -229,7 +230,7 @@ func (m *timeline) apply(op Operation) (changes, error) {
 		return changes{}, errors.New("ожидаемая версия не совпадает с текущей")
 	}
 	id := op.profileID()
-	if op.Start != nil || op.Touch != nil || op.trialOps != (trialOps{}) || op.Eat != nil || op.Prepare != nil || op.Business != nil || op.Sale != nil || op.Hire != nil {
+	if op.Start != nil || op.Touch != nil || op.trialOps != (trialOps{}) || op.Eat != nil || op.Prepare != nil || op.Business != nil || op.Choose != nil || op.Sale != nil || op.Hire != nil {
 		return m.work(op)
 	}
 	prev, known := m.world.inventory.Profiles[id]

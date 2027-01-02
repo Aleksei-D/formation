@@ -33,8 +33,9 @@ type event struct {
 // Operation is the immutable intent. Delivery ID and time are deliberately
 // outside it. An opening keeps its own original application cutoff.
 type Operation struct {
-	Sale *saleRequest `json:"sale,omitempty"`
-	Hire *hiring      `json:"hire,omitempty"`
+	Choose *choice      `json:"choose,omitempty"`
+	Sale   *saleRequest `json:"sale,omitempty"`
+	Hire   *hiring      `json:"hire,omitempty"`
 	trialOps
 	Business *businessRequest `json:"business,omitempty"`
 	Eat      *string          `json:"eat,omitempty"`
@@ -55,6 +56,9 @@ type openingData struct {
 }
 
 func (op Operation) kind() string {
+	if op.Choose != nil {
+		return "choose"
+	}
 	if op.Sale != nil {
 		return "sale"
 	}
@@ -84,6 +88,12 @@ func (op Operation) kind() string {
 }
 
 func (op Operation) validate() error {
+	if q := op.Choose; q != nil {
+		if !validID(op.Intent) || op != (Operation{Choose: q, Intent: op.Intent, Expected: op.Expected}) || op.Expected == nil || !validID(q.Profile) || q.Fast == nil || q.Portions == nil {
+			return errors.New("проверьте выбор работы")
+		}
+		return nil
+	}
 	if r := op.Sale; r != nil {
 		if !validID(op.Intent) || op != (Operation{Sale: r, Intent: op.Intent, Expected: op.Expected}) || op.Expected == nil || !(r.valid()) {
 			return errors.New("проверьте реквизиты sale")
@@ -146,6 +156,9 @@ func (op Operation) validate() error {
 }
 
 func (op Operation) profileID() string {
+	if op.Choose != nil {
+		return op.Choose.Profile
+	}
 	if op.Sale != nil {
 		return op.Sale.Profile
 	}
@@ -186,20 +199,22 @@ type actionResult struct {
 }
 
 type scenarioResult struct {
-	Version   string         `json:"version"`
-	Input     scenario       `json:"input"`
-	Clock     string         `json:"clock"`
-	State     uint64         `json:"state"`
-	Actions   []actionResult `json:"actions"`
-	Queue     []scheduled    `json:"queue"`
-	Journal   []entry        `json:"journal"`
-	Receipts  []outcome      `json:"receipts"`
-	Inventory inventory      `json:"inventory"`
-	Summary   string         `json:"summary"`
+	Board     map[string][]offer `json:"board,omitempty"`
+	Version   string             `json:"version"`
+	Input     scenario           `json:"input"`
+	Clock     string             `json:"clock"`
+	State     uint64             `json:"state"`
+	Actions   []actionResult     `json:"actions"`
+	Queue     []scheduled        `json:"queue"`
+	Journal   []entry            `json:"journal"`
+	Receipts  []outcome          `json:"receipts"`
+	Inventory inventory          `json:"inventory"`
+	Summary   string             `json:"summary"`
 }
 
 func simulate(in scenario) (scenarioResult, error) {
-	withSale := in.Version == saleVersion
+	withExchange := in.Version == exchangeVersion
+	withSale := withExchange || in.Version == saleVersion
 	withHire := withSale || in.Version == hireVersion
 	withBusiness := withHire || in.Version == businessVersion
 	withFood := withBusiness || in.Version == foodVersion
@@ -212,9 +227,13 @@ func simulate(in scenario) (scenarioResult, error) {
 		return scenarioResult{}, err
 	}
 	m := newTimeline(now, in.World, in.Rules)
+	m.exchange = withExchange
 	m.warehouse = in.Version != scenarioVersion
 	results := make([]actionResult, 0, len(in.Actions))
 	for i, a := range in.Actions {
+		if e := a.Register; !withExchange && e != nil && (e.Choose != nil || e.Hire != nil && e.Hire.Long) {
+			return scenarioResult{}, errors.New("нужна версия с биржей")
+		}
 		if !withSale && a.Register != nil && a.Register.Sale != nil {
 			return scenarioResult{}, errors.New("нужна версия с sale")
 		}
@@ -276,6 +295,12 @@ func simulate(in scenario) (scenarioResult, error) {
 		out.Summary += businessSummary(inv)
 		if withHire {
 			out.Summary += fmt.Sprintf(" Занято мест %d, обеспечено ставок на %d.", len(inv.Shifts), inv.ShiftObligations)
+		}
+	}
+	if withExchange {
+		out.Board = map[string][]offer{}
+		for id := range inv.Profiles {
+			out.Board[id] = inv.board(id)
 		}
 	}
 	return out, nil
