@@ -36,6 +36,7 @@ type slot struct {
 }
 
 type order struct {
+	Fast     bool   `json:"fast,omitempty"`
 	Job      string `json:"job"`
 	Source   string `json:"source"`
 	Progress int    `json:"progress"`
@@ -44,6 +45,7 @@ type order struct {
 }
 
 type workChange struct {
+	Meal     *meal  `json:"meal,omitempty"`
 	Profile  string `json:"profile"`
 	Job      string `json:"job"`
 	Source   string `json:"source,omitempty"`
@@ -94,6 +96,35 @@ func (m *timeline) work(op Operation) (changes, error) {
 	if !p.Joined || p.Away {
 		return changes{}, errors.New("нужен вход профиля")
 	}
+	if op.Choose != nil {
+		return m.choose(op, p)
+	}
+	if op.Sale != nil {
+		return inv.sell(op, p)
+	}
+	if op.Close != nil {
+		return inv.closeBakery(*op.Close, p)
+	}
+	if op.Booking != nil {
+		return m.booking(op, p)
+	}
+	if op.Solo != nil {
+		return m.solo(op, p)
+	}
+	if op.Hire != nil {
+		return m.hire(op, p)
+	}
+	if p.Shift != "" {
+		if op.Touch != nil {
+			return m.shiftTouch(p, *op.Touch)
+		}
+		if op.Rent != nil || op.Start != nil || op.Eat != nil || op.Prepare != nil {
+			return changes{}, errors.New("профиль уже занят")
+		}
+	}
+	if op.Business != nil {
+		return m.business(op, p)
+	}
 	if op.Eat != nil || op.Prepare != nil {
 		return m.food(op, id, p)
 	}
@@ -114,6 +145,13 @@ func (m *timeline) work(op Operation) (changes, error) {
 		}
 		return m.bakeTouch(id, p, *op.Touch)
 	}
+	return m.warehouseAction(op, id, p, false)
+}
+func (m *timeline) startWarehouse(job, id string, p profile, fast bool) (changes, error) {
+	return m.warehouseAction(Operation{Intent: job, Start: &id}, id, p, fast)
+}
+func (m *timeline) warehouseAction(op Operation, id string, p profile, fast bool) (changes, error) {
+	inv := &m.world.inventory
 	var w warehouseState
 	if p.Warehouse != nil {
 		w = *p.Warehouse
@@ -148,7 +186,11 @@ func (m *timeline) work(op Operation) (changes, error) {
 	}
 	inv.Reserved++
 	job := op.Intent
-	w.Active = &order{Job: job, Source: source, Next: m.schedule(autoStep, id, job, m.now.Add(stepPeriod))}
+	period := stepPeriod
+	if fast {
+		period = fastPeriod
+	}
+	w.Active = &order{Fast: fast, Job: job, Source: source, Next: m.schedule(autoStep, id, job, m.now.Add(period))}
 	at := m.schedule(releaseSlot, id, job, release)
 	w.Releases = append(slices.Clone(w.Releases), slot{Job: job, At: at})
 	inv.saveWork(id, p, w)
@@ -160,7 +202,12 @@ func (m *timeline) work(op Operation) (changes, error) {
 func (m *timeline) progress(id string, p profile, w warehouseState, number int) *workChange {
 	inv := &m.world.inventory
 	job := *w.Active
+	period := stepPeriod
 	job.Progress++
+	if job.Fast {
+		job.Progress++
+		period = fastPeriod
+	}
 	change := &workChange{Profile: id, Job: job.Job, Progress: job.Progress, Touch: number}
 	if job.Progress == workTarget {
 		if number != 0 {
@@ -171,12 +218,13 @@ func (m *timeline) progress(id string, p profile, w warehouseState, number int) 
 		}
 		inv.Reserved--
 		p.Wallet++
+		change.Meal = p.settleMeal(m.timestamp())
 		m.paid++
 		change.Reserved, change.Paid = -1, 1
 		w.Active = nil
 	} else {
 		if number == 0 {
-			job.Next = m.schedule(autoStep, id, job.Job, m.now.Add(stepPeriod))
+			job.Next = m.schedule(autoStep, id, job.Job, m.now.Add(period))
 		} else {
 			job.Touches = number
 		}
@@ -191,6 +239,16 @@ func (m *timeline) executeDeadline(item scheduled) {
 	inv := &m.world.inventory
 	p := inv.Profiles[d.Profile]
 	if d.At != m.timestamp() {
+		return
+	}
+	if d.Kind == collectionDue {
+		if c, ok := inv.Collections[d.Profile]; ok && c.ID == d.Job && c.Due == d.At {
+			m.recordDeadline(item, m.cancelCollection(c))
+		}
+		return
+	}
+	if d.Kind == shiftStep || d.Kind == expirePlace {
+		m.shiftDeadline(item)
 		return
 	}
 	if d.Kind == prepareStep {
@@ -232,5 +290,5 @@ func (m *timeline) recordDeadline(item scheduled, delta changes) {
 	pos := len(m.journal) + 1
 	m.journal = append(m.journal, entry{Position: pos, Registration: item.Registration, At: d.At, Kind: d.Kind, ID: d.ID, Intent: d.ID,
 		Before: m.version - 1, After: m.version, Status: "accepted", Changes: delta, Inventory: m.world.inventory})
-	m.receipts = append(m.receipts, outcome{ID: d.ID, Position: pos, State: m.version, Status: "accepted", Work: delta.Work, Trial: delta.Trial, Food: delta.Food})
+	m.receipts = append(m.receipts, outcome{ID: d.ID, Position: pos, State: m.version, Status: "accepted", Work: delta.Work, Trial: delta.Trial, Food: delta.Food, Solo: delta.Solo, Booking: delta.Booking, Close: delta.Close, Sale: delta.Sale, Shift: delta.Shift})
 }

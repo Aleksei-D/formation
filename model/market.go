@@ -64,7 +64,7 @@ func validPrice(price int) bool { return price >= 1 && price <= 999 }
 
 func (m *timeline) trial(op Operation, id string, p profile) (changes, error) {
 	if op.Rent != nil {
-		return m.rent(id, op.Intent, p)
+		return m.rent(id, op.Intent, p, 0)
 	}
 	inv := &m.world.inventory
 	if op.List == nil && op.Home == nil {
@@ -170,6 +170,16 @@ func trialSummary(journal []entry) string {
 	var first *lot
 	sold, revenue := 0, 0
 	for _, row := range journal {
+		if h := row.Changes.Booking; h != nil && h.Action == "deliver" {
+			for _, o := range h.Orders {
+				sold += o.Quantity
+				revenue += o.Cost
+			}
+		}
+		if s := row.Changes.Sale; s != nil && s.Payment > 0 {
+			sold += s.Delivered
+			revenue += s.Payment
+		}
 		c := row.Changes.Trial
 		if c == nil {
 			continue

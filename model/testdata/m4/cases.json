@@ -1,0 +1,8 @@
+[
+ {"Name":"zero","Owners":0,"SalesThrough":90},
+ {"Name":"one","Owners":1,"SalesThrough":90},
+ {"Name":"two","Owners":2,"SalesThrough":90},
+ {"Name":"leave","Owners":2,"Leave":true,"SalesThrough":90},
+ {"Name":"return","Owners":2,"Leave":true,"Return":true,"SalesThrough":90},
+ {"Name":"stop","Owners":2,"SalesThrough":7}
+]

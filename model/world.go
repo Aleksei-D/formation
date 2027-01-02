@@ -41,6 +41,11 @@ type receipt struct {
 }
 
 type profile struct {
+	Meal               *meal           `json:"meal,omitempty"`
+	LastMeal           string          `json:"last_meal,omitempty"`
+	Draft              *draft          `json:"draft,omitempty"`
+	Exercises          int             `json:"exercises,omitempty"`
+	Shift              string          `json:"shift,omitempty"`
 	Food               *foodState      `json:"food,omitempty"`
 	Trial              *trialState     `json:"trial,omitempty"`
 	Joined             bool            `json:"joined,omitempty"`
@@ -61,6 +66,7 @@ type profile struct {
 }
 
 type bakery struct {
+	Paused    bool   `json:"paused,omitempty"`
 	ID        string `json:"id"`
 	Owner     string `json:"owner"`
 	WagesOnly int    `json:"wages_only"`
@@ -77,13 +83,16 @@ type sources struct {
 }
 
 type inventory struct {
-	Profiles         map[string]profile `json:"profiles"`
-	Bakeries         []bakery           `json:"bakeries"`
-	Fund             int                `json:"fund"`
-	Reserved         int                `json:"reserved_coins"`
-	Bookings         int                `json:"bookings"`
-	ShiftObligations int                `json:"shift_obligations"`
-	Sources          sources            `json:"sources"`
+	Collections      map[string]collection `json:"collections,omitempty"`
+	Shelf            map[string]shelfLot   `json:"shelf,omitempty"`
+	Shifts           map[string]shift      `json:"shifts,omitempty"`
+	Profiles         map[string]profile    `json:"profiles"`
+	Bakeries         []bakery              `json:"bakeries"`
+	Fund             int                   `json:"fund"`
+	Reserved         int                   `json:"reserved_coins"`
+	Bookings         int                   `json:"bookings"`
+	ShiftObligations int                   `json:"shift_obligations"`
+	Sources          sources               `json:"sources"`
 }
 
 type world struct {

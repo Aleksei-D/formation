@@ -29,6 +29,7 @@ type trialState struct {
 }
 
 type baking struct {
+	Fast     int    `json:"fast,omitempty"`
 	Job      string `json:"job"`
 	Grain    int    `json:"reserved_grain"`
 	Progress int    `json:"progress"`
@@ -69,7 +70,7 @@ func (inv *inventory) saveTrial(id string, p profile, s trialState) {
 	inv.Profiles[id] = p
 }
 
-func (m *timeline) rent(id, job string, p profile) (changes, error) {
+func (m *timeline) rent(id, job string, p profile, fast int) (changes, error) {
 	if p.Role != "worker" || p.Business != "" {
 		return changes{}, errors.New("аренда только для рабочего без предприятия")
 	}
@@ -105,7 +106,7 @@ func (m *timeline) rent(id, job string, p profile) (changes, error) {
 		inv.Sources.Withdrawals += fee - fee/2
 	}
 	s.Batch = ""
-	s.Active = &baking{Job: job, Grain: 1, Next: m.schedule(bakeStep, id, job, m.now.Add(stepPeriod))}
+	s.Active = &baking{Fast: fast, Job: job, Grain: 1, Next: m.schedule(bakeStep, id, job, m.now.Add(intervalAt(0, fast)))}
 	at := m.schedule(grainRelease, id, job, release)
 	s.Releases = append(slices.Clone(s.Releases), slot{Job: job, At: at})
 	inv.saveTrial(id, p, s)
@@ -126,7 +127,8 @@ func (m *timeline) bakeTouch(id string, p profile, t touch) (changes, error) {
 func (m *timeline) bake(id string, p profile, number int) changes {
 	s := *p.Trial
 	job := *s.Active
-	job.Progress++
+	prior := intervalAt(job.Progress, job.Fast)
+	job.Progress += stepAt(job.Progress, job.Fast)
 	c := &trialChange{Profile: id, Batch: job.Job, Progress: job.Progress, Touch: number}
 	if job.Progress == bakeTarget {
 		if number != 0 {
@@ -139,13 +141,21 @@ func (m *timeline) bake(id string, p profile, number int) changes {
 		s.Batch, s.Free = job.Job, yieldBread
 		c.Reserved, c.Produced, c.Free = -job.Grain, yieldBread, yieldBread
 		p.Experience++
-		if p.Buyout < buyoutLimit {
+		if !p.PreparationUsed && p.Buyout < buyoutLimit {
 			p.Buyout++
+			if p.Buyout == buyoutLimit {
+				p.clearPreparation()
+			}
 		}
 	} else {
-		if number == 0 {
-			job.Next = m.schedule(bakeStep, id, job.Job, m.now.Add(stepPeriod))
-		} else {
+		period := intervalAt(job.Progress, job.Fast)
+		if number == 0 || period != prior {
+			if number != 0 {
+				m.removeShiftDeadline(job.Job, bakeStep)
+			}
+			job.Next = m.schedule(bakeStep, id, job.Job, m.now.Add(period))
+		}
+		if number != 0 {
 			job.Touches = number
 		}
 		s.Active = &job
