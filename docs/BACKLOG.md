@@ -1,7 +1,7 @@
 ---
 title: "Формация · очередь разработки MVP"
 status: in_review
-version: "0.15"
+version: "0.16"
 updated: 2027-01-02
 tags: [formation, mvp, backlog]
 ---
@@ -367,6 +367,7 @@ tags: [formation, mvp, backlog]
 - Перепроверка **FM-002** 2a1c57f7be134060dcf60073f4bf2203fdfe13ac b6fe9d1eda34965365bf18a7c5a0747a385a3516d2d9c8d6be4de0db2a24b4ec DOC-008
 - Перепроверка **FM-003** a6737a79d216d8ffc9577d2ec655c701c508f71c 2f8a4ad1dcb8aa4652f7c84d284dbb30a00e48aa70d51bfcb488bbd57d7aff66 DOC-008
 - Перепроверка **FM-004** 66752d42e91c6d7c02943b7bc3668724508b86aa bf219e1268739b5e5318122236e9473deab19dc4d7dd99d83a1e5b4cc29630ef DOC-008
+- **FM-005** Реализована редакция 2 по [[decisions#DOC-008 · Параметры FM-005|DOC-008]]. В М1 Б расходует одну порцию на две подготовки за 20 с. Проверены обе сложности до 39 без открытия помещения. [[FM-005|Протокол AC-01–08]]. Шаг 1.3 открыт.
 
 ## Открытые гипотезы
 

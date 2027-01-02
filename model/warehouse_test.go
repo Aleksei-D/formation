@@ -352,6 +352,9 @@ func TestWarehouseAC08Replay(t *testing.T) {
 		})
 	}
 	for file, want := range map[string]string{
+		"trial-m1":        "0e7b1aedce983244ef3202975b9e983d1b378934a715e0f026e0112c107efa54",
+		"trial-quota":     "59f8e9e874df93f75c2b18d97f1142baa3eae086cb301eebee08469dc4fb2f2b",
+		"trial-unsold":    "83fa577fb63cb979a1aa3f9be81f380ddc12357e75f028cbfa8dd99be6516da5",
 		"warehouse-m1":    "b354a375364beb740540718cae443f96cb485d545b7f553933c970e0184d8d27",
 		"warehouse-mixed": "860238701e3efd0ec27daa5ac40a37301003f1db32983b22ec5e0768e4951523",
 		"warehouse-one":   "d0b1d283a4afb54595e97f2f13a5099f4484dfccd6a303e638efc04af272a0dd",
