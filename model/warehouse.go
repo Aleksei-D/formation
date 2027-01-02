@@ -94,6 +94,17 @@ func (m *timeline) work(op Operation) (changes, error) {
 	if !p.Joined || p.Away {
 		return changes{}, errors.New("нужен вход профиля")
 	}
+	if op.Hire != nil {
+		return m.hire(op, p)
+	}
+	if p.Shift != "" {
+		if op.Touch != nil {
+			return m.shiftTouch(p, *op.Touch)
+		}
+		if op.Rent != nil || op.Start != nil || op.Eat != nil || op.Prepare != nil {
+			return changes{}, errors.New("профиль уже занят")
+		}
+	}
 	if op.Business != nil {
 		return m.business(op, p)
 	}
@@ -196,6 +207,10 @@ func (m *timeline) executeDeadline(item scheduled) {
 	if d.At != m.timestamp() {
 		return
 	}
+	if d.Kind == shiftStep || d.Kind == expirePlace {
+		m.shiftDeadline(item)
+		return
+	}
 	if d.Kind == prepareStep {
 		if p.Food != nil && p.Food.Active != nil && p.Food.Active.Job == d.Job && p.Food.Active.Next == d.At {
 			m.recordDeadline(item, m.advancePreparation(d.Profile, p, 0))
@@ -235,5 +250,5 @@ func (m *timeline) recordDeadline(item scheduled, delta changes) {
 	pos := len(m.journal) + 1
 	m.journal = append(m.journal, entry{Position: pos, Registration: item.Registration, At: d.At, Kind: d.Kind, ID: d.ID, Intent: d.ID,
 		Before: m.version - 1, After: m.version, Status: "accepted", Changes: delta, Inventory: m.world.inventory})
-	m.receipts = append(m.receipts, outcome{ID: d.ID, Position: pos, State: m.version, Status: "accepted", Work: delta.Work, Trial: delta.Trial, Food: delta.Food})
+	m.receipts = append(m.receipts, outcome{ID: d.ID, Position: pos, State: m.version, Status: "accepted", Work: delta.Work, Trial: delta.Trial, Food: delta.Food, Shift: delta.Shift})
 }

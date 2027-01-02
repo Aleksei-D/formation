@@ -52,6 +52,7 @@ func auditBusiness(t *testing.T, rows []entry, receipts []outcome) {
 	issued, removed, reserved, fund, grain, bread, credits, ri := 0, 0, 0, 0, 0, 0, 0, 0
 	money := map[string]int{}
 	var v uint64
+	obligations := 0
 	for i, r := range rows {
 		inv := r.Inventory
 		if r.Position != i+1 || v != r.Before {
@@ -60,7 +61,7 @@ func auditBusiness(t *testing.T, rows []entry, receipts []outcome) {
 		if r.Original == 0 {
 			x := receipts[ri]
 			ri++
-			if x.Position != r.Position || x.State != r.After || x.ID != r.Intent || x.Status != r.Status || x.Error != r.Error || !reflect.DeepEqual(x.Business, r.Changes.Business) || !reflect.DeepEqual(x.Trial, r.Changes.Trial) || !reflect.DeepEqual(x.Food, r.Changes.Food) || !reflect.DeepEqual(x.Work, r.Changes.Work) {
+			if !reflect.DeepEqual(x.Shift, r.Changes.Shift) || x.Position != r.Position || x.State != r.After || x.ID != r.Intent || x.Status != r.Status || x.Error != r.Error || !reflect.DeepEqual(x.Business, r.Changes.Business) || !reflect.DeepEqual(x.Trial, r.Changes.Trial) || !reflect.DeepEqual(x.Food, r.Changes.Food) || !reflect.DeepEqual(x.Work, r.Changes.Work) {
 				t.Fatal("receipt", i)
 			}
 		} else if rows[r.Original-1].Intent != r.Intent {
@@ -117,6 +118,23 @@ func auditBusiness(t *testing.T, rows []entry, receipts []outcome) {
 			grain += c.Grain
 			money[c.Profile] -= c.Room + c.Transfer
 		}
+		if h := r.Changes.Shift; h != nil {
+			s := h.Place
+			switch h.Action {
+			case "posted":
+				obligations += s.wage()
+			case "expired":
+				obligations -= s.wage()
+			case "paid":
+				obligations -= s.wage()
+				grain--
+				bread += 4
+				money[s.Worker] += s.wage()
+			}
+		}
+		if obligations != inv.ShiftObligations {
+			t.Fatal("payroll", i)
+		}
 		sum, loaves, stock := inv.Fund+inv.Reserved+inv.Bookings+inv.ShiftObligations, 0, 0
 		for id, p := range inv.Profiles {
 			if p.Wallet != money[id] || p.Wallet < 0 || p.Bread < 0 {
@@ -145,7 +163,11 @@ func auditBusiness(t *testing.T, rows []entry, receipts []outcome) {
 				t.Fatal("bakery", i)
 			}
 			sum += b.Cash + b.WagesOnly
-			stock += b.Grain
+			n, hold, future := inv.held(b.ID)
+			if b.Grain+hold > 6 || b.Bread+future > 16 || n > 2 {
+				t.Fatal(i)
+			}
+			stock += b.Grain + hold
 			loaves += b.Bread
 		}
 		if stock != grain || bread != loaves || reserved != inv.Reserved || fund != inv.Fund || removed != inv.Sources.Withdrawals || issued != inv.Sources.WarehouseCoins || sum != credits+issued-removed {
