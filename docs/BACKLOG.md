@@ -1,7 +1,7 @@
 ---
 title: "Формация · очередь разработки MVP"
 status: in_review
-version: "0.17"
+version: "0.18"
 updated: 2027-01-02
 tags: [formation, mvp, backlog]
 ---
@@ -457,6 +457,7 @@ tags: [formation, mvp, backlog]
 - Перепроверка **FM-003** a6737a79d216d8ffc9577d2ec655c701c508f71c a1d44fbf5848835d15b08bab2d94e36ff7dc599d2f0b06c5ac56bb13471f0392 DOC-009
 - Перепроверка **FM-004** 66752d42e91c6d7c02943b7bc3668724508b86aa dca87396133aa626a7a60a5e0dd3f5f417f71cf13c931efb54a0eb7da0b4c051 DOC-009
 - Перепроверка **FM-005** 6a24d69bb18a4e203349093d30137538b84862ef afde7192fa132edad3eb53b45ec75f783c2d062d0c85b1a10861e15a4034dfef DOC-009
+- **FM-006** Открытие, переводы и зерно по DOC-009. На версии 912 М1 у А три личные порции, в М3 после выплаты 24 монеты. Шаг 1.3 открыт. [[FM-006|Протокол]].
 
 ## Открытые гипотезы
 
