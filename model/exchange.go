@@ -2,6 +2,7 @@ package model
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -70,44 +71,22 @@ func (inv inventory) board(id string) []offer {
 func (m *timeline) choose(op Operation, p profile) (changes, error) {
 	q := *op.Choose
 	o := q.Offer
-	if !slices.Contains(m.world.inventory.board(q.Profile), o) {
+	view := m.world.inventory
+	if op.Solo != nil {
+		view.Profiles = maps.Clone(view.Profiles)
+		view.Profiles[q.Profile] = p
+	}
+	if !slices.Contains(view.board(q.Profile), o) {
 		return changes{}, errors.New("обновите предложение и подтвердите выбор")
 	}
 	fast, n := *q.Fast, *q.Portions
-	if fast < 0 || fast > o.Base/10 || n != (max(0, fast-p.Satiety)+1)/2 || n > p.Bread {
-		return changes{}, errors.New("проверьте расход хлеба")
-	}
-	var f foodState
-	if p.Food != nil {
-		f = *p.Food
-	}
-	c := &foodChange{Profile: q.Profile, Opened: m.nextLoaves(q.Profile, f.Eaten, n), Price: p.roomPrice()}
-	if len(c.Opened) != n {
-		return changes{}, errors.New("нет доставки")
-	}
-	used := 0
-	for i := 0; i < fast; i++ {
-		if p.Satiety == 0 {
-			f.Open = &c.Opened[used]
-			used++
-			f.Eaten++
-			p.Bread--
-			p.Satiety = 2
-		}
-		c.Used = append(c.Used, half{*f.Open, 3 - p.Satiety})
-		f.Spent++
-		p.Satiety--
-		if p.Satiety == 0 {
-			f.Open = nil
-		}
-	}
-	c.Remaining = p.Satiety
-	if fast > 0 {
-		p.Food = &f
+	p, c, err := m.consume(q.Profile, p, o.Base, fast, n)
+	if err != nil {
+		return changes{}, err
 	}
 	// Food changes are local copies until the chosen start has succeeded.
 	var d changes
-	var err error
+
 	if o.Place == "" {
 		d, err = m.startWarehouse(op.Intent, q.Profile, p, fast > 0)
 	} else {
@@ -130,4 +109,39 @@ func stepAt(progress, fast int) int {
 		return 2
 	}
 	return 1
+}
+
+func (m *timeline) consume(id string, p profile, base, fast, n int) (profile, *foodChange, error) {
+	if fast < 0 || fast > base/10 || n != (max(0, fast-p.Satiety)+1)/2 || n > p.Bread {
+		return p, nil, errors.New("проверьте расход хлеба")
+	}
+	var f foodState
+	if p.Food != nil {
+		f = *p.Food
+	}
+	c := &foodChange{Profile: id, Opened: m.nextLoaves(id, f.Eaten, n), Price: p.roomPrice()}
+	if len(c.Opened) != n {
+		return p, nil, errors.New("нет доставки")
+	}
+	used := 0
+	for i := 0; i < fast; i++ {
+		if p.Satiety == 0 {
+			f.Open = &c.Opened[used]
+			used++
+			f.Eaten++
+			p.Bread--
+			p.Satiety = 2
+		}
+		c.Used = append(c.Used, half{*f.Open, 3 - p.Satiety})
+		f.Spent++
+		p.Satiety--
+		if p.Satiety == 0 {
+			f.Open = nil
+		}
+	}
+	c.Remaining = p.Satiety
+	if fast > 0 {
+		p.Food = &f
+	}
+	return p, c, nil
 }

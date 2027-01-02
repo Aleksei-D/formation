@@ -46,6 +46,7 @@ type foodState struct {
 }
 
 type preparation struct {
+	Activity    string `json:"activity,omitempty"`
 	Job         string `json:"job"`
 	Started     string `json:"started"`
 	Base        int    `json:"base"`
@@ -124,7 +125,7 @@ func (m *timeline) food(op Operation, id string, p profile) (changes, error) {
 	c := &foodChange{Profile: id}
 	needed := 1
 	if r := op.Prepare; r != nil {
-		if p.PreparationUsed || p.Business != "" || p.Role != "worker" || p.Buyout >= buyoutLimit {
+		if p.Draft != nil || p.PreparationUsed || p.Business != "" || p.Role != "worker" || p.Buyout >= buyoutLimit {
 			return changes{}, errors.New("подготовка первого помещения недоступна")
 		}
 		base := 10
@@ -230,11 +231,26 @@ func (m *timeline) advancePreparation(id string, p profile, number int) changes 
 	c := &foodChange{Profile: id, Work: &job}
 	if done {
 		start, _ := utc(job.Started)
-		f.Elapsed += m.now.Sub(start)
+		if job.Activity == "" {
+			f.Elapsed += m.now.Sub(start)
+		}
 		job.Next = ""
 		f.Active = nil
-		p.Buyout++
-		c.Credit = 1
+		switch job.Activity {
+		case "gather":
+			inv := &m.world.inventory
+			i := inv.bakeryIndex(p.Business)
+			inv.Bakeries = slices.Clone(inv.Bakeries)
+			inv.Bakeries[i].Grain++
+			d := m.saveFood(id, p, f, c)
+			d.Solo = &soloChange{Action: "gather", Grain: 1}
+			return d
+		case "train":
+			p.Exercises++
+		default:
+			p.Buyout++
+			c.Credit = 1
+		}
 	} else {
 		if number == 0 || changeMode {
 			job.Next = m.schedule(prepareStep, id, job.Job, m.now.Add(job.interval()))

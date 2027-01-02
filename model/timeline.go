@@ -143,6 +143,7 @@ func (m *timeline) advance(target string) error {
 // Receipts are created once per intent, including refusals. A replay
 // references its original position and carries no new movements.
 type outcome struct {
+	Solo     *soloChange     `json:"solo,omitempty"`
 	Booking  *bookingChange  `json:"booking,omitempty"`
 	Close    *closeChange    `json:"close,omitempty"`
 	Sale     *saleChange     `json:"sale,omitempty"`
@@ -160,6 +161,7 @@ type outcome struct {
 }
 
 type changes struct {
+	Solo     *soloChange     `json:"solo,omitempty"`
 	Booking  *bookingChange  `json:"booking,omitempty"`
 	Close    *closeChange    `json:"close,omitempty"`
 	Sale     *saleChange     `json:"sale,omitempty"`
@@ -214,11 +216,12 @@ func (m *timeline) execute(item scheduled) {
 			result.Work, result.Trial = delta.Work, delta.Trial
 			result.Food = delta.Food
 			result.Business = delta.Business
+			result.Solo = delta.Solo
 			result.Booking = delta.Booking
 			result.Close = delta.Close
 			result.Sale = delta.Sale
 			result.Shift = delta.Shift
-			if result.Opening != nil || delta.Presence != nil || delta.Work != nil || delta.Trial != nil || delta.Food != nil || delta.Business != nil || delta.Booking != nil || delta.Close != nil || delta.Sale != nil || delta.Shift != nil {
+			if result.Opening != nil || delta.Presence != nil || delta.Work != nil || delta.Trial != nil || delta.Food != nil || delta.Business != nil || delta.Solo != nil || delta.Booking != nil || delta.Close != nil || delta.Sale != nil || delta.Shift != nil {
 				m.version++
 			}
 		}
@@ -246,7 +249,7 @@ func (m *timeline) apply(op Operation) (changes, error) {
 		return changes{}, errors.New("ожидаемая версия не совпадает с текущей")
 	}
 	id := op.profileID()
-	if op.Start != nil || op.Touch != nil || op.trialOps != (trialOps{}) || op.Eat != nil || op.Prepare != nil || op.Business != nil || op.Booking != nil || op.Close != nil || op.Choose != nil || op.Sale != nil || op.Hire != nil {
+	if op.Start != nil || op.Touch != nil || op.trialOps != (trialOps{}) || op.Eat != nil || op.Prepare != nil || op.Business != nil || op.Solo != nil || op.Booking != nil || op.Close != nil || op.Choose != nil || op.Sale != nil || op.Hire != nil {
 		return m.work(op)
 	}
 	prev, known := m.world.inventory.Profiles[id]

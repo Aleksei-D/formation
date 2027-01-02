@@ -107,7 +107,7 @@ func (m *timeline) booking(op Operation, p profile) (changes, error) {
 	delta := &bookingChange{Action: q.Action, ID: c.ID}
 	if q.Action == "auto" || q.Action == "manual" {
 		end, err := utc(q.Due)
-		if exists || !validPrice(q.Price) || err != nil || q.Due != end.Format(time.RFC3339Nano) || !end.After(m.now) || end.After(m.now.Add(quotaPeriod)) {
+		if b.Paused || exists || !validPrice(q.Price) || err != nil || q.Due != end.Format(time.RFC3339Nano) || !end.After(m.now) || end.After(m.now.Add(quotaPeriod)) {
 			return changes{}, errors.New("сбор уже открыт или неверны условия")
 		}
 		c = collection{ID: op.Intent, Bakery: b.ID, Due: q.Due, Price: q.Price, Auto: q.Action == "auto"}

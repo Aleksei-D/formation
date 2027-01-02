@@ -141,6 +141,9 @@ func (m *timeline) bake(id string, p profile, number int) changes {
 		p.Experience++
 		if !p.PreparationUsed && p.Buyout < buyoutLimit {
 			p.Buyout++
+			if p.Buyout == buyoutLimit {
+				p.clearPreparation()
+			}
 		}
 	} else {
 		if number == 0 {

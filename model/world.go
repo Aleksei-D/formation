@@ -41,6 +41,8 @@ type receipt struct {
 }
 
 type profile struct {
+	Draft              *draft          `json:"draft,omitempty"`
+	Exercises          int             `json:"exercises,omitempty"`
 	Shift              string          `json:"shift,omitempty"`
 	Food               *foodState      `json:"food,omitempty"`
 	Trial              *trialState     `json:"trial,omitempty"`
@@ -62,6 +64,7 @@ type profile struct {
 }
 
 type bakery struct {
+	Paused    bool   `json:"paused,omitempty"`
 	ID        string `json:"id"`
 	Owner     string `json:"owner"`
 	WagesOnly int    `json:"wages_only"`
