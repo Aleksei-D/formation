@@ -33,10 +33,11 @@ type event struct {
 // Operation is the immutable intent. Delivery ID and time are deliberately
 // outside it. An opening keeps its own original application cutoff.
 type Operation struct {
-	Close  *closeRequest `json:"close,omitempty"`
-	Choose *choice       `json:"choose,omitempty"`
-	Sale   *saleRequest  `json:"sale,omitempty"`
-	Hire   *hiring       `json:"hire,omitempty"`
+	Booking *bookingRequest `json:"booking,omitempty"`
+	Close   *closeRequest   `json:"close,omitempty"`
+	Choose  *choice         `json:"choose,omitempty"`
+	Sale    *saleRequest    `json:"sale,omitempty"`
+	Hire    *hiring         `json:"hire,omitempty"`
 	trialOps
 	Business *businessRequest `json:"business,omitempty"`
 	Eat      *string          `json:"eat,omitempty"`
@@ -57,6 +58,9 @@ type openingData struct {
 }
 
 func (op Operation) kind() string {
+	if op.Booking != nil {
+		return "booking"
+	}
 	if op.Close != nil {
 		return "close"
 	}
@@ -92,6 +96,12 @@ func (op Operation) kind() string {
 }
 
 func (op Operation) validate() error {
+	if r := op.Booking; r != nil {
+		if !validID(op.Intent) || op != (Operation{Booking: r, Intent: op.Intent, Expected: op.Expected}) || op.Expected == nil || !(r.valid()) {
+			return errors.New("проверьте реквизиты booking")
+		}
+		return nil
+	}
 	if r := op.Close; r != nil {
 		if !validID(op.Intent) || op != (Operation{Close: r, Intent: op.Intent, Expected: op.Expected}) || op.Expected == nil || !(r.valid()) {
 			return errors.New("проверьте реквизиты close")
@@ -169,6 +179,9 @@ func (op Operation) validate() error {
 }
 
 func (op Operation) profileID() string {
+	if op.Booking != nil {
+		return op.Booking.Profile
+	}
 	if op.Close != nil {
 		return op.Close.Profile
 	}
@@ -229,7 +242,8 @@ type scenarioResult struct {
 }
 
 func simulate(in scenario) (scenarioResult, error) {
-	withPair := in.Version == pairVersion
+	withBooking := in.Version == bookingVersion
+	withPair := withBooking || in.Version == pairVersion
 	withClose := withPair || in.Version == rightsVersion
 	withExchange := withClose || in.Version == exchangeVersion
 	withSale := withExchange || in.Version == saleVersion
@@ -249,6 +263,9 @@ func simulate(in scenario) (scenarioResult, error) {
 	m.warehouse = in.Version != scenarioVersion
 	results := make([]actionResult, 0, len(in.Actions))
 	for i, a := range in.Actions {
+		if !withBooking && a.Register != nil && a.Register.Booking != nil {
+			return scenarioResult{}, errors.New("нужна версия с booking")
+		}
 		if e := a.Register; e != nil && e.Hire != nil && !withPair && (e.Hire.Pair || e.Hire.Price != nil) {
 			return scenarioResult{}, errors.New("нужна версия с публикацией")
 		}
@@ -319,6 +336,16 @@ func simulate(in scenario) (scenarioResult, error) {
 		out.Summary += businessSummary(inv)
 		if withHire {
 			out.Summary += fmt.Sprintf(" Занято мест %d, обеспечено ставок на %d.", len(inv.Shifts), inv.ShiftObligations)
+		}
+	}
+	if withBooking {
+		for _, point := range inv.Bakeries {
+			if c, ok := inv.Collections[point.ID]; ok {
+				end, _ := utc(c.Due)
+				if !c.Auto && inv.Shifts[c.ID].Worker == "" && end.Sub(m.now) < 40*stepPeriod {
+					out.Summary += fmt.Sprintf(" Для сбора %s без касаний можно не успеть к сроку.", c.ID)
+				}
+			}
 		}
 	}
 	if withClose {

@@ -170,6 +170,12 @@ func trialSummary(journal []entry) string {
 	var first *lot
 	sold, revenue := 0, 0
 	for _, row := range journal {
+		if h := row.Changes.Booking; h != nil && h.Action == "deliver" {
+			for _, o := range h.Orders {
+				sold += o.Quantity
+				revenue += o.Cost
+			}
+		}
 		if s := row.Changes.Sale; s != nil && s.Payment > 0 {
 			sold += s.Delivered
 			revenue += s.Payment

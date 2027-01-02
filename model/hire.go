@@ -26,6 +26,8 @@ type hiring struct {
 }
 
 type shift struct {
+	Hidden         bool   `json:"hidden,omitempty"`
+	Collection     string `json:"collection,omitempty"`
 	Price          int    `json:"price,omitempty"`
 	Group          string `json:"group,omitempty"`
 	OtherCompleted bool   `json:"other_completed,omitempty"`
@@ -91,7 +93,7 @@ func (m *timeline) hire(op Operation, p profile) (changes, error) {
 		return m.postPlaces(i, b, r, op.Intent, end)
 	case "take":
 		s, ok := inv.Shifts[r.Place]
-		if !ok || s.Long != r.Long || s.Bakery != b.ID || s.Worker != "" || s.Until != r.Until || s.wage() != r.Wage {
+		if !ok || s.Hidden || s.Long != r.Long || s.Bakery != b.ID || s.Worker != "" || s.Until != r.Until || s.wage() != r.Wage {
 			return changes{}, errors.New("вакансия изменилась")
 		}
 		if b.Owner == r.Profile || p.busy() {
@@ -104,6 +106,13 @@ func (m *timeline) hire(op Operation, p profile) (changes, error) {
 			return changes{}, errors.New("срок вне UTC")
 		}
 		m.removeShiftDeadline(s.ID, expirePlace)
+		if s.Collection != "" {
+			c := inv.Collections[s.Bakery]
+			if c.Auto {
+				end, _ := utc(c.Due)
+				m.schedule(collectionDue, s.Bakery, c.ID, end)
+			}
+		}
 		s.Worker = r.Profile
 		s.Next = m.schedule(shiftStep, s.Worker, s.ID, m.now.Add(intervalAt(s.Progress, s.Fast)))
 		p.Shift = s.ID
@@ -141,6 +150,10 @@ func (m *timeline) shiftDeadline(item scheduled) {
 	i := inv.bakeryIndex(s.Bakery)
 	b := inv.Bakeries[i]
 	if d.Kind == expirePlace && s.Worker == "" && d.At == s.Until && b.Owner == d.Profile {
+		if s.Collection != "" {
+			m.recordDeadline(item, m.cancelCollection(inv.Collections[b.ID]))
+			return
+		}
 		b.WagesOnly += s.Targeted
 		b.Cash += s.Cash
 		b.Grain += s.units()
@@ -182,6 +195,9 @@ func (m *timeline) progressShift(s shift, tap int) changes {
 	inv.Profiles[s.Worker] = p
 	inv.ShiftObligations -= s.wage()
 	d := inv.commitShift(i, b, s, "paid")
+	if c, ok := inv.Collections[b.ID]; ok && c.ID == s.Collection {
+		d.Booking = m.finishCollection(c, true)
+	}
 	if s.Price != 0 {
 		d.Sale = inv.publishBatch(s, 4*s.units())
 		for id, x := range inv.Shifts {

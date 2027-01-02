@@ -39,6 +39,9 @@ func (inv *inventory) closeBakery(q closeRequest, p profile) (changes, error) {
 		return changes{}, errors.New("нет права закрыть пекарню")
 	}
 	b := inv.Bakeries[i]
+	if _, ok := inv.Collections[b.ID]; ok {
+		return changes{}, errors.New("сначала завершите сбор")
+	}
 	if n, _, _ := inv.held(b.ID); n > 0 || inv.listed(b.ID) != 0 {
 		return changes{}, errors.New("сначала освободите места и снимите лоты")
 	}
