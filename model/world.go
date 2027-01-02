@@ -41,19 +41,21 @@ type receipt struct {
 }
 
 type profile struct {
-	Role               string    `json:"role"`
-	Away               bool      `json:"away"`
-	Items              [4]string `json:"items"`
-	Wallet             int       `json:"wallet"`
-	Bread              int       `json:"bread"`
-	Satiety            int       `json:"satiety"`
-	Experience         int       `json:"experience"`
-	Buyout             int       `json:"buyout"`
-	Goal               string    `json:"goal"`
-	Business           string    `json:"business"`
-	PreparationUsed    bool      `json:"preparation_used"`
-	GrainRemaining     int       `json:"grain_purchases_remaining"`
-	WarehouseRemaining int       `json:"warehouse_starts_remaining"`
+	Joined             bool            `json:"joined,omitempty"`
+	Role               string          `json:"role"`
+	Away               bool            `json:"away"`
+	Items              [4]string       `json:"items"`
+	Wallet             int             `json:"wallet"`
+	Bread              int             `json:"bread"`
+	Satiety            int             `json:"satiety"`
+	Experience         int             `json:"experience"`
+	Buyout             int             `json:"buyout"`
+	Goal               string          `json:"goal"`
+	Business           string          `json:"business"`
+	PreparationUsed    bool            `json:"preparation_used"`
+	GrainRemaining     int             `json:"grain_purchases_remaining"`
+	Warehouse          *warehouseState `json:"warehouse,omitempty"`
+	WarehouseRemaining int             `json:"warehouse_starts_remaining"`
 }
 
 type bakery struct {
@@ -96,7 +98,7 @@ type attempt struct {
 }
 
 func worker() profile {
-	return profile{Role: "worker", Items: [4]string{"table", "bed", "frame", "book"}, GrainRemaining: 3, WarehouseRemaining: 6}
+	return profile{Role: "worker", Items: [4]string{"table", "bed", "frame", "book"}, GrainRemaining: 3, WarehouseRemaining: warehouseLimit}
 }
 
 func validID(id string) bool {

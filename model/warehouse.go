@@ -1,0 +1,199 @@
+package model
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"time"
+)
+
+const (
+	warehouseVersion = "FM-003/v1"
+	warehouseLimit   = 6
+	stepPeriod       = 6 * time.Second
+	workTarget       = 10
+	quotaPeriod      = 24 * time.Hour
+	internalPrefix   = "@warehouse/"
+	autoStep         = "automatic"
+	releaseSlot      = "release"
+)
+
+type touch struct {
+	Profile string `json:"profile"`
+	Job     string `json:"job"`
+	Number  int    `json:"number"`
+}
+
+type warehouseState struct {
+	Active   *order `json:"active,omitempty"`
+	Releases []slot `json:"releases"`
+}
+
+type slot struct {
+	Job string `json:"job"`
+	At  string `json:"at"`
+}
+
+type order struct {
+	Job      string `json:"job"`
+	Source   string `json:"source"`
+	Progress int    `json:"progress"`
+	Touches  int    `json:"touches"`
+	Next     string `json:"next"`
+}
+
+type workChange struct {
+	Profile  string `json:"profile"`
+	Job      string `json:"job"`
+	Source   string `json:"source,omitempty"`
+	Reserved int    `json:"reserved_delta,omitempty"`
+	Paid     int    `json:"paid,omitempty"`
+	Progress int    `json:"progress,omitempty"`
+	Touch    int    `json:"touch,omitempty"`
+	Released bool   `json:"released,omitempty"`
+}
+
+type workDeadline struct {
+	ID      string `json:"id"`
+	At      string `json:"at"`
+	Kind    string `json:"kind"`
+	Profile string `json:"profile"`
+	Job     string `json:"job"`
+}
+
+// Called only during execution. The pending suffix is already sorted.
+// Deadlines share the registration sequence, not the client's intent space.
+func (m *timeline) schedule(kind, id, job string, when time.Time) string {
+	m.serial++
+	d := &workDeadline{ID: fmt.Sprintf("%s%d", internalPrefix, m.serial), At: when.Format(time.RFC3339Nano), Kind: kind, Profile: id, Job: job}
+	item := scheduled{Registration: m.serial, Deadline: d, when: when}
+	i, _ := slices.BinarySearchFunc(m.pending, item, compareEvents)
+	m.pending = slices.Insert(m.pending, i, item)
+	return d.At
+}
+
+// Never modify slices, orders or maps reachable from a journal entry.
+func (inv *inventory) saveWork(id string, p profile, w warehouseState) {
+	p.Warehouse = &w
+	p.WarehouseRemaining = warehouseLimit - len(w.Releases)
+	inv.Profiles = maps.Clone(inv.Profiles)
+	inv.Profiles[id] = p
+}
+
+func (m *timeline) work(op Operation) (changes, error) {
+	id := op.profileID()
+	inv := &m.world.inventory
+	if m.world.opening == nil {
+		return changes{}, errors.New("мир ещё не открыт")
+	}
+	p, ok := inv.Profiles[id]
+	if !ok {
+		return changes{}, errors.New("неизвестный профиль")
+	}
+	if !p.Joined || p.Away {
+		return changes{}, errors.New("нужен вход профиля")
+	}
+	var w warehouseState
+	if p.Warehouse != nil {
+		w = *p.Warehouse
+	}
+	if t := op.Touch; t != nil {
+		if w.Active == nil || w.Active.Job != t.Job {
+			return changes{}, errors.New("нет такой активной работы у профиля")
+		}
+		if t.Number != w.Active.Touches+1 {
+			return changes{}, fmt.Errorf("ожидается касание %d", w.Active.Touches+1)
+		}
+		return changes{Work: m.progress(id, p, w, t.Number)}, nil
+	}
+	if len(w.Releases) == warehouseLimit {
+		return changes{}, fmt.Errorf("квота исчерпана до %s", w.Releases[0].At)
+	}
+	if w.Active != nil {
+		return changes{}, errors.New("профиль уже занят")
+	}
+	release := m.now.Add(quotaPeriod)
+	if release.Year() > 9999 {
+		return changes{}, errors.New("срок квоты за пределами UTC сценария")
+	}
+
+	// All refusals precede the reservation, quota charge and both deadlines.
+	source := "fund"
+	if inv.Fund > 0 {
+		inv.Fund--
+	} else {
+		source = "emission"
+		inv.Sources.WarehouseCoins++
+	}
+	inv.Reserved++
+	job := op.Intent
+	w.Active = &order{Job: job, Source: source, Next: m.schedule(autoStep, id, job, m.now.Add(stepPeriod))}
+	at := m.schedule(releaseSlot, id, job, release)
+	w.Releases = append(slices.Clone(w.Releases), slot{Job: job, At: at})
+	inv.saveWork(id, p, w)
+	return changes{Work: &workChange{Profile: id, Job: job, Source: source, Reserved: 1}}, nil
+}
+
+// A manual step leaves the automatic grid intact. Only the final step
+// transfers the reserved coin, as part of that same version change.
+func (m *timeline) progress(id string, p profile, w warehouseState, number int) *workChange {
+	inv := &m.world.inventory
+	job := *w.Active
+	job.Progress++
+	change := &workChange{Profile: id, Job: job.Job, Progress: job.Progress, Touch: number}
+	if job.Progress == workTarget {
+		if number != 0 {
+			m.pending = slices.DeleteFunc(m.pending, func(item scheduled) bool {
+				d := item.Deadline
+				return d != nil && d.Kind == autoStep && d.Job == job.Job
+			})
+		}
+		inv.Reserved--
+		p.Wallet++
+		m.paid++
+		change.Reserved, change.Paid = -1, 1
+		w.Active = nil
+	} else {
+		if number == 0 {
+			job.Next = m.schedule(autoStep, id, job.Job, m.now.Add(stepPeriod))
+		} else {
+			job.Touches = number
+		}
+		w.Active = &job
+	}
+	inv.saveWork(id, p, w)
+	return change
+}
+
+func (m *timeline) executeDeadline(item scheduled) {
+	d := item.Deadline
+	inv := &m.world.inventory
+	p := inv.Profiles[d.Profile]
+	if p.Warehouse == nil || d.At != m.timestamp() {
+		return
+	}
+	w := *p.Warehouse
+	var delta *workChange
+	switch d.Kind {
+	case autoStep:
+		if w.Active == nil || w.Active.Job != d.Job || w.Active.Next != d.At {
+			return
+		}
+		delta = m.progress(d.Profile, p, w, 0)
+	case releaseSlot:
+		if len(w.Releases) == 0 || w.Releases[0] != (slot{Job: d.Job, At: d.At}) {
+			return
+		}
+		w.Releases = w.Releases[1:]
+		inv.saveWork(d.Profile, p, w)
+		delta = &workChange{Profile: d.Profile, Job: d.Job, Released: true}
+	default:
+		return
+	}
+	m.version++
+	pos := len(m.journal) + 1
+	m.journal = append(m.journal, entry{Position: pos, Registration: item.Registration, At: d.At, Kind: d.Kind, ID: d.ID, Intent: d.ID,
+		Before: m.version - 1, After: m.version, Status: "accepted", Changes: changes{Work: delta}, Inventory: *inv})
+	m.receipts = append(m.receipts, outcome{ID: d.ID, Position: pos, State: m.version, Status: "accepted", Work: delta})
+}

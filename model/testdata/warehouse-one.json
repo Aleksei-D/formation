@@ -1,0 +1,10 @@
+{
+  "version":"FM-003/v1", "rules":"2.0-rc.8", "world":"M1", "initial":"2027-01-02T23:59:00Z",
+  "actions":[
+    {"register":{"id":"open","at":"2027-01-02T23:59:00Z","intent":"open","open":{"at":"2027-01-02T23:59:00Z","applications":[],"draw":[]}}},
+    {"register":{"id":"a","at":"2027-01-02T23:59:00Z","intent":"a","expected":1,"join":"A"}},
+    {"register":{"id":"work","at":"2027-01-02T23:59:00Z","intent":"work","expected":2,"start":"A"}},
+    {"register":{"id":"again","at":"2027-01-03T00:00:00Z","intent":"work","expected":2,"start":"A"}},
+    {"advance":"2027-01-03T00:00:00Z"}
+  ]
+}

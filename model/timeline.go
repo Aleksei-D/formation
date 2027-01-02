@@ -4,16 +4,21 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 )
 
 type scheduled struct {
-	Registration int   `json:"registration"`
-	Event        event `json:"event"`
+	Registration int           `json:"registration"`
+	Event        *event        `json:"event,omitempty"`
+	Deadline     *workDeadline `json:"deadline,omitempty"`
 	when         time.Time
 }
 
 type timeline struct {
+	warehouse   bool // only FM-003 requires explicit entry before work
+	serial      int  // includes internally generated deadlines
+	paid        int
 	world       world
 	name, rules string
 	now         time.Time
@@ -36,6 +41,9 @@ func newTimeline(now time.Time, name, rules string) *timeline {
 func (m *timeline) timestamp() string { return m.now.Format(time.RFC3339Nano) }
 
 func (m *timeline) register(e event) (string, error) {
+	if m.warehouse && (strings.HasPrefix(e.ID, internalPrefix) || strings.HasPrefix(e.Intent, internalPrefix)) {
+		return "", errors.New("служебный номер срока")
+	}
 	if !validID(e.ID) {
 		return "", errors.New("нужен ID события")
 	}
@@ -64,7 +72,8 @@ func (m *timeline) register(e event) (string, error) {
 		}
 	}
 	m.registered[e.ID] = e
-	m.pending = append(m.pending, scheduled{len(m.registered), e, when})
+	m.serial++
+	m.pending = append(m.pending, scheduled{Registration: m.serial, Event: &e, when: when})
 	return "registered", nil
 }
 
@@ -74,23 +83,26 @@ func (m *timeline) hasEarlierIntent(intent string, when time.Time) bool {
 		return true
 	}
 	return slices.ContainsFunc(m.pending, func(item scheduled) bool {
-		return item.Event.Intent == intent && item.when.Before(when)
+		return item.Event != nil && item.Event.Intent == intent && item.when.Before(when)
 	})
 }
 
+func compareEvents(a, b scheduled) int {
+	if c := a.when.Compare(b.when); c != 0 {
+		return c
+	}
+	aDue, bDue := a.Deadline != nil || a.Event.Open != nil, b.Deadline != nil || b.Event.Open != nil
+	if aDue != bDue {
+		if aDue {
+			return -1
+		}
+		return 1
+	}
+	return a.Registration - b.Registration
+}
+
 func (m *timeline) order() {
-	slices.SortStableFunc(m.pending, func(a, b scheduled) int {
-		if c := a.when.Compare(b.when); c != 0 {
-			return c
-		}
-		if (a.Event.Open != nil) != (b.Event.Open != nil) {
-			if a.Event.Open != nil {
-				return -1
-			}
-			return 1
-		}
-		return a.Registration - b.Registration
-	})
+	slices.SortStableFunc(m.pending, compareEvents)
 }
 
 func (m *timeline) advance(target string) error {
@@ -106,7 +118,11 @@ func (m *timeline) advance(target string) error {
 		item := m.pending[0]
 		m.pending = m.pending[1:]
 		m.now = item.when
-		m.execute(item)
+		if item.Deadline != nil {
+			m.executeDeadline(item)
+		} else {
+			m.execute(item)
+		}
 	}
 	m.now = until
 	m.closed = true
@@ -116,18 +132,20 @@ func (m *timeline) advance(target string) error {
 // Receipts are created once per intent, including refusals. A replay
 // references its original position and carries no new movements.
 type outcome struct {
-	ID       string   `json:"intent"`
-	Position int      `json:"position"`
-	State    uint64   `json:"state"`
-	Status   string   `json:"status"`
-	Error    string   `json:"error,omitempty"`
-	Opening  *receipt `json:"opening,omitempty"`
+	Work     *workChange `json:"work,omitempty"`
+	ID       string      `json:"intent"`
+	Position int         `json:"position"`
+	State    uint64      `json:"state"`
+	Status   string      `json:"status"`
+	Error    string      `json:"error,omitempty"`
+	Opening  *receipt    `json:"opening,omitempty"`
 }
 
 type changes struct {
-	Grants   []grant  `json:"grants,omitempty"`
-	Profile  string   `json:"profile,omitempty"`
-	Presence *profile `json:"presence,omitempty"`
+	Work     *workChange `json:"work,omitempty"`
+	Grants   []grant     `json:"grants,omitempty"`
+	Profile  string      `json:"profile,omitempty"`
+	Presence *profile    `json:"presence,omitempty"`
 }
 
 type entry struct {
@@ -168,7 +186,8 @@ func (m *timeline) execute(item scheduled) {
 			if e.Open != nil {
 				result.Opening = m.world.opening
 			}
-			if result.Opening != nil || delta.Presence != nil {
+			result.Work = delta.Work
+			if result.Opening != nil || delta.Presence != nil || delta.Work != nil {
 				m.version++
 			}
 		}
@@ -178,8 +197,7 @@ func (m *timeline) execute(item scheduled) {
 		row.Status, row.Error = result.Status, result.Error
 	}
 	row.After = m.version
-	// FM-001 creates a new profiles map on presence changes. Other
-	// inventory fields are immutable after opening.
+	// Presence and warehouse updates both use copy-on-write.
 	row.Inventory = m.world.inventory
 	m.journal = append(m.journal, row)
 }
@@ -197,9 +215,17 @@ func (m *timeline) apply(op Operation) (changes, error) {
 		return changes{}, errors.New("ожидаемая версия не совпадает с текущей")
 	}
 	id := op.profileID()
+	if op.Start != nil || op.Touch != nil {
+		return m.work(op)
+	}
 	prev, known := m.world.inventory.Profiles[id]
 	if err := m.world.presence(id, op.Leave != nil); err != nil {
 		return changes{}, err
+	}
+	if m.warehouse {
+		p := m.world.inventory.Profiles[id]
+		p.Joined = op.Join != nil
+		m.world.inventory.Profiles[id] = p
 	}
 	current := m.world.inventory.Profiles[id]
 	if known && prev == current {
