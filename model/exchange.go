@@ -38,7 +38,7 @@ func (inv inventory) board(id string) []offer {
 	}
 	var result []offer
 	for _, s := range inv.Shifts {
-		if s.Worker != "" || s.Bakery == p.Business {
+		if s.Hidden || s.Worker != "" || s.Bakery == p.Business {
 			continue
 		}
 		result = append(result, offer{s.ID, s.Bakery, s.Until, s.wage(), 40 * s.units(), s.Bakery, s.Bakery})

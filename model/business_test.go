@@ -61,7 +61,7 @@ func auditBusiness(t *testing.T, rows []entry, receipts []outcome) {
 		if r.Original == 0 {
 			x := receipts[ri]
 			ri++
-			if !reflect.DeepEqual(x.Close, r.Changes.Close) || !reflect.DeepEqual(x.Sale, r.Changes.Sale) || !reflect.DeepEqual(x.Shift, r.Changes.Shift) || x.Position != r.Position || x.State != r.After || x.ID != r.Intent || x.Status != r.Status || x.Error != r.Error || !reflect.DeepEqual(x.Business, r.Changes.Business) || !reflect.DeepEqual(x.Trial, r.Changes.Trial) || !reflect.DeepEqual(x.Food, r.Changes.Food) || !reflect.DeepEqual(x.Work, r.Changes.Work) {
+			if !reflect.DeepEqual(x.Booking, r.Changes.Booking) || !reflect.DeepEqual(x.Close, r.Changes.Close) || !reflect.DeepEqual(x.Sale, r.Changes.Sale) || !reflect.DeepEqual(x.Shift, r.Changes.Shift) || x.Position != r.Position || x.State != r.After || x.ID != r.Intent || x.Status != r.Status || x.Error != r.Error || !reflect.DeepEqual(x.Business, r.Changes.Business) || !reflect.DeepEqual(x.Trial, r.Changes.Trial) || !reflect.DeepEqual(x.Food, r.Changes.Food) || !reflect.DeepEqual(x.Work, r.Changes.Work) {
 				t.Fatal("receipt", i)
 			}
 		} else if rows[r.Original-1].Intent != r.Intent {
@@ -146,6 +146,25 @@ func auditBusiness(t *testing.T, rows []entry, receipts []outcome) {
 			grain -= c.Grain
 			bread -= c.Bread
 			removed += c.Removed
+		}
+		if c := r.Changes.Booking; c != nil {
+			for _, o := range c.Orders {
+				switch c.Action {
+				case "book":
+					money[o.Buyer] -= o.Cost
+				case "withdraw", "refund":
+					money[o.Buyer] += o.Cost
+				}
+			}
+		}
+		funds := 0
+		for _, c := range inv.Collections {
+			for _, o := range c.Orders {
+				funds += o.Cost
+			}
+		}
+		if funds != inv.Bookings {
+			t.Fatal("buyer funds", i)
 		}
 		sum, loaves, stock := inv.Fund+inv.Reserved+inv.Bookings+inv.ShiftObligations, 0, 0
 		for id, p := range inv.Profiles {
