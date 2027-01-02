@@ -41,6 +41,7 @@ type receipt struct {
 }
 
 type profile struct {
+	Trial              *trialState     `json:"trial,omitempty"`
 	Joined             bool            `json:"joined,omitempty"`
 	Role               string          `json:"role"`
 	Away               bool            `json:"away"`
@@ -98,7 +99,7 @@ type attempt struct {
 }
 
 func worker() profile {
-	return profile{Role: "worker", Items: [4]string{"table", "bed", "frame", "book"}, GrainRemaining: 3, WarehouseRemaining: warehouseLimit}
+	return profile{Role: "worker", Items: [4]string{"table", "bed", "frame", "book"}, GrainRemaining: grainLimit, WarehouseRemaining: warehouseLimit}
 }
 
 func validID(id string) bool {

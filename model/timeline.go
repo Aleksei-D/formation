@@ -16,7 +16,7 @@ type scheduled struct {
 }
 
 type timeline struct {
-	warehouse   bool // only FM-003 requires explicit entry before work
+	warehouse   bool // FM-003 onwards requires explicit entry before work
 	serial      int  // includes internally generated deadlines
 	paid        int
 	world       world
@@ -132,20 +132,22 @@ func (m *timeline) advance(target string) error {
 // Receipts are created once per intent, including refusals. A replay
 // references its original position and carries no new movements.
 type outcome struct {
-	Work     *workChange `json:"work,omitempty"`
-	ID       string      `json:"intent"`
-	Position int         `json:"position"`
-	State    uint64      `json:"state"`
-	Status   string      `json:"status"`
-	Error    string      `json:"error,omitempty"`
-	Opening  *receipt    `json:"opening,omitempty"`
+	Trial    *trialChange `json:"trial,omitempty"`
+	Work     *workChange  `json:"work,omitempty"`
+	ID       string       `json:"intent"`
+	Position int          `json:"position"`
+	State    uint64       `json:"state"`
+	Status   string       `json:"status"`
+	Error    string       `json:"error,omitempty"`
+	Opening  *receipt     `json:"opening,omitempty"`
 }
 
 type changes struct {
-	Work     *workChange `json:"work,omitempty"`
-	Grants   []grant     `json:"grants,omitempty"`
-	Profile  string      `json:"profile,omitempty"`
-	Presence *profile    `json:"presence,omitempty"`
+	Trial    *trialChange `json:"trial,omitempty"`
+	Work     *workChange  `json:"work,omitempty"`
+	Grants   []grant      `json:"grants,omitempty"`
+	Profile  string       `json:"profile,omitempty"`
+	Presence *profile     `json:"presence,omitempty"`
 }
 
 type entry struct {
@@ -186,8 +188,8 @@ func (m *timeline) execute(item scheduled) {
 			if e.Open != nil {
 				result.Opening = m.world.opening
 			}
-			result.Work = delta.Work
-			if result.Opening != nil || delta.Presence != nil || delta.Work != nil {
+			result.Work, result.Trial = delta.Work, delta.Trial
+			if result.Opening != nil || delta.Presence != nil || delta.Work != nil || delta.Trial != nil {
 				m.version++
 			}
 		}
@@ -197,7 +199,7 @@ func (m *timeline) execute(item scheduled) {
 		row.Status, row.Error = result.Status, result.Error
 	}
 	row.After = m.version
-	// Presence and warehouse updates both use copy-on-write.
+	// All inventory updates use copy-on-write.
 	row.Inventory = m.world.inventory
 	m.journal = append(m.journal, row)
 }
@@ -215,7 +217,7 @@ func (m *timeline) apply(op Operation) (changes, error) {
 		return changes{}, errors.New("ожидаемая версия не совпадает с текущей")
 	}
 	id := op.profileID()
-	if op.Start != nil || op.Touch != nil {
+	if op.Start != nil || op.Touch != nil || op.trialOps != (trialOps{}) {
 		return m.work(op)
 	}
 	prev, known := m.world.inventory.Profiles[id]

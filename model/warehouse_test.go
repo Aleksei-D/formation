@@ -352,10 +352,14 @@ func TestWarehouseAC08Replay(t *testing.T) {
 		})
 	}
 	for file, want := range map[string]string{
-		"start":      "da91236461b0135b83415d6eeb52cd9c8f745b06d82cf68d06aee9bc037a249b",
-		"scenario-0": "7935775db682491481bf1262d8cc95c4f4ffa4a3949f19c1024c9747c9117665",
-		"scenario-1": "2eae06959a6fda7d5048c827ac2af8620e320f8741aea5b6a4cce18baa00223a",
-		"scenario-2": "9591375d5bb7ef7ac6e3c490c63294e08b09015e83a38d035340cf263efb0e46",
+		"warehouse-m1":    "b354a375364beb740540718cae443f96cb485d545b7f553933c970e0184d8d27",
+		"warehouse-mixed": "860238701e3efd0ec27daa5ac40a37301003f1db32983b22ec5e0768e4951523",
+		"warehouse-one":   "d0b1d283a4afb54595e97f2f13a5099f4484dfccd6a303e638efc04af272a0dd",
+		"warehouse-quota": "b4a3e5568b070ca73f52a6a116f9b5547cba33cfa0ea59e3730fc37e86a9ec2b",
+		"start":           "da91236461b0135b83415d6eeb52cd9c8f745b06d82cf68d06aee9bc037a249b",
+		"scenario-0":      "7935775db682491481bf1262d8cc95c4f4ffa4a3949f19c1024c9747c9117665",
+		"scenario-1":      "2eae06959a6fda7d5048c827ac2af8620e320f8741aea5b6a4cce18baa00223a",
+		"scenario-2":      "9591375d5bb7ef7ac6e3c490c63294e08b09015e83a38d035340cf263efb0e46",
 	} {
 		input, err := os.ReadFile("testdata/" + file + ".json")
 		if err != nil {
