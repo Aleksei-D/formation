@@ -3,6 +3,7 @@ package model
 import (
 	"errors"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -58,7 +59,10 @@ func (inv inventory) board(id string) []offer {
 		if b.Place == "" {
 			return -1
 		}
-		return inv.Shifts[a.Place].Published - inv.Shifts[b.Place].Published
+		if diff := inv.Shifts[a.Place].Published - inv.Shifts[b.Place].Published; diff != 0 {
+			return diff
+		}
+		return strings.Compare(a.Place, b.Place)
 	})
 	return result
 }

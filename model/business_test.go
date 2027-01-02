@@ -122,6 +122,9 @@ func auditBusiness(t *testing.T, rows []entry, receipts []outcome) {
 			s := h.Place
 			switch h.Action {
 			case "posted":
+				if h.Second != nil {
+					obligations += h.Second.wage()
+				}
 				obligations += s.wage()
 			case "expired":
 				obligations -= s.wage()
