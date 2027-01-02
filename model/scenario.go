@@ -33,6 +33,7 @@ type event struct {
 // Operation is the immutable intent. Delivery ID and time are deliberately
 // outside it. An opening keeps its own original application cutoff.
 type Operation struct {
+	Solo    *soloRequest    `json:"solo,omitempty"`
 	Booking *bookingRequest `json:"booking,omitempty"`
 	Close   *closeRequest   `json:"close,omitempty"`
 	Choose  *choice         `json:"choose,omitempty"`
@@ -58,6 +59,9 @@ type openingData struct {
 }
 
 func (op Operation) kind() string {
+	if op.Solo != nil {
+		return "solo"
+	}
 	if op.Booking != nil {
 		return "booking"
 	}
@@ -96,6 +100,12 @@ func (op Operation) kind() string {
 }
 
 func (op Operation) validate() error {
+	if r := op.Solo; r != nil {
+		if !validID(op.Intent) || op != (Operation{Solo: r, Intent: op.Intent, Expected: op.Expected}) || op.Expected == nil || !(r.valid()) {
+			return errors.New("проверьте реквизиты solo")
+		}
+		return nil
+	}
 	if r := op.Booking; r != nil {
 		if !validID(op.Intent) || op != (Operation{Booking: r, Intent: op.Intent, Expected: op.Expected}) || op.Expected == nil || !(r.valid()) {
 			return errors.New("проверьте реквизиты booking")
@@ -179,6 +189,9 @@ func (op Operation) validate() error {
 }
 
 func (op Operation) profileID() string {
+	if op.Solo != nil {
+		return op.Solo.Profile
+	}
 	if op.Booking != nil {
 		return op.Booking.Profile
 	}
@@ -242,7 +255,8 @@ type scenarioResult struct {
 }
 
 func simulate(in scenario) (scenarioResult, error) {
-	withBooking := in.Version == bookingVersion
+	withSolo := in.Version == soloVersion
+	withBooking := withSolo || in.Version == bookingVersion
 	withPair := withBooking || in.Version == pairVersion
 	withClose := withPair || in.Version == rightsVersion
 	withExchange := withClose || in.Version == exchangeVersion
@@ -252,7 +266,7 @@ func simulate(in scenario) (scenarioResult, error) {
 	withFood := withBusiness || in.Version == foodVersion
 	withTrial := withFood || in.Version == trialVersion
 	if (in.Version != scenarioVersion && in.Version != warehouseVersion && !withTrial) || in.Rules != "2.0-rc.8" || !validID(in.World) || in.Actions == nil {
-		return scenarioResult{}, errors.New("нужен формат FM-002/v1–FM-006/v1, правила 2.0-rc.8, ID мира и действия")
+		return scenarioResult{}, errors.New("нужен формат FM-002/v1–FM-014/v1, правила 2.0-rc.8, ID мира и действия")
 	}
 	now, err := utc(in.Initial)
 	if err != nil {
@@ -263,6 +277,9 @@ func simulate(in scenario) (scenarioResult, error) {
 	m.warehouse = in.Version != scenarioVersion
 	results := make([]actionResult, 0, len(in.Actions))
 	for i, a := range in.Actions {
+		if !withSolo && a.Register != nil && a.Register.Solo != nil {
+			return scenarioResult{}, errors.New("нужна версия с solo")
+		}
 		if !withBooking && a.Register != nil && a.Register.Booking != nil {
 			return scenarioResult{}, errors.New("нужна версия с booking")
 		}
@@ -358,7 +375,11 @@ func simulate(in scenario) (scenarioResult, error) {
 	if withExchange {
 		out.Board = map[string][]offer{}
 		for id := range inv.Profiles {
-			out.Board[id] = inv.board(id)
+			if withSolo {
+				out.Board[id] = inv.replacementBoard(id)
+			} else {
+				out.Board[id] = inv.board(id)
+			}
 		}
 	}
 	return out, nil

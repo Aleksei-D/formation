@@ -131,6 +131,7 @@ func (m *timeline) business(op Operation, p profile) (changes, error) {
 		if err := q.check(p); err != nil {
 			return changes{}, err
 		}
+		p.clearPreparation()
 		b.ID = "owned/" + op.Intent
 		c.Mode, c.Room, c.Transfer, c.Grain = q.Mode, *q.Price, *q.Deposit, *q.Grain
 		p.Role, p.Business, p.PreparationUsed = "owner", b.ID, true
@@ -169,6 +170,9 @@ func (m *timeline) business(op Operation, p profile) (changes, error) {
 		return changes{}, errors.New("превышена квота зерна")
 	}
 	_, held, _ := inv.held(b.ID)
+	if p.gathering() {
+		held++
+	}
 	if c.Grain+b.Grain+held > grainCapacity {
 		return changes{}, errors.New("нет места для зерна")
 	}

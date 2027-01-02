@@ -21,7 +21,7 @@ func (m *timeline) postPlaces(i int, b bakery, r hiring, id string, end time.Tim
 		units = 2
 	}
 	count, _, bread := inv.held(b.ID)
-	if count+n > 2 || b.Bread+bread+4*units*n > 16 || b.Grain < units*n || b.WagesOnly+b.Cash < r.Wage*n {
+	if b.Paused || count+n > 2 || b.Bread+bread+4*units*n > 16 || b.Grain < units*n || b.WagesOnly+b.Cash < r.Wage*n {
 		return changes{}, errors.New("нет обеспечения места")
 	}
 	var result changes

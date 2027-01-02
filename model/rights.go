@@ -42,7 +42,7 @@ func (inv *inventory) closeBakery(q closeRequest, p profile) (changes, error) {
 	if _, ok := inv.Collections[b.ID]; ok {
 		return changes{}, errors.New("сначала завершите сбор")
 	}
-	if n, _, _ := inv.held(b.ID); n > 0 || inv.listed(b.ID) != 0 {
+	if n, _, _ := inv.held(b.ID); p.gathering() || n > 0 || inv.listed(b.ID) != 0 {
 		return changes{}, errors.New("сначала освободите места и снимите лоты")
 	}
 	if b.Cash != *q.Refund || b.WagesOnly != *q.Remove || b.Grain != *q.Grain || b.Bread != *q.Bread {
