@@ -126,14 +126,7 @@ func (m *timeline) advance(target string) error {
 	}
 	m.order()
 	for len(m.pending) > 0 && !m.pending[0].when.After(until) {
-		item := m.pending[0]
-		m.pending = m.pending[1:]
-		m.now = item.when
-		if item.Deadline != nil {
-			m.executeDeadline(item)
-		} else {
-			m.execute(item)
-		}
+		m.executeNext()
 	}
 	m.now = until
 	m.closed = true
@@ -266,4 +259,16 @@ func (m *timeline) apply(op Operation) (changes, error) {
 		return changes{}, nil
 	}
 	return changes{Profile: id, Presence: &current}, nil
+}
+
+func (m *timeline) executeNext() {
+	item := m.pending[0]
+	m.pending = m.pending[1:]
+	m.now = item.when
+	if item.Deadline != nil {
+		m.executeDeadline(item)
+	} else {
+		m.execute(item)
+	}
+	m.closed = true
 }
