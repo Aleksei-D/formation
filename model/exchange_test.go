@@ -25,7 +25,7 @@ func exchangeRun(t *testing.T, name string) scenarioResult {
 	return r
 }
 func pick(id string, at time.Duration, v uint64, who string, o offer, fast, portions int) event {
-	return event{ID: id, At: workAt(at), Operation: Operation{Intent: id, Expected: &v, Choose: &choice{who, o, &fast, &portions}}}
+	return event{ID: id, At: workAt(at), Operation: Operation{Intent: id, Expected: &v, Choose: &choice{Profile: who, Offer: o, Fast: &fast, Portions: &portions}}}
 }
 func TestExchangeAC01And02(t *testing.T) {
 	r := exchangeRun(t, "m15")

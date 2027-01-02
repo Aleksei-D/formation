@@ -41,6 +41,8 @@ type receipt struct {
 }
 
 type profile struct {
+	Meal               *meal           `json:"meal,omitempty"`
+	LastMeal           string          `json:"last_meal,omitempty"`
 	Draft              *draft          `json:"draft,omitempty"`
 	Exercises          int             `json:"exercises,omitempty"`
 	Shift              string          `json:"shift,omitempty"`

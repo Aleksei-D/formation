@@ -59,6 +59,7 @@ type preparation struct {
 }
 
 type foodChange struct {
+	Meal      *meal        `json:"meal,omitempty"`
 	Profile   string       `json:"profile"`
 	Opened    []loaf       `json:"opened,omitempty"`
 	Used      []half       `json:"used,omitempty"`

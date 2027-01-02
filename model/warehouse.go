@@ -45,6 +45,7 @@ type order struct {
 }
 
 type workChange struct {
+	Meal     *meal  `json:"meal,omitempty"`
 	Profile  string `json:"profile"`
 	Job      string `json:"job"`
 	Source   string `json:"source,omitempty"`
@@ -217,6 +218,7 @@ func (m *timeline) progress(id string, p profile, w warehouseState, number int) 
 		}
 		inv.Reserved--
 		p.Wallet++
+		change.Meal = p.settleMeal(m.timestamp())
 		m.paid++
 		change.Reserved, change.Paid = -1, 1
 		w.Active = nil

@@ -1,0 +1,14 @@
+{"version":"FM-016/v1","rules":"2.0-rc.8","world":"M16","initial":"2027-01-02T00:00:00Z",
+"actions":[
+{"register":{"id":"open","intent":"open","at":"2027-01-02T00:00:00Z","open":{"at":"2027-01-02T00:00:00Z","applications":[{"profile":"A","at":"2027-01-01T23:59:59Z"}],"draw":[]}}},
+{"register":{"id":"owner","intent":"owner","at":"2027-01-02T00:00:00Z","join":"A","expected":1}},
+{"register":{"id":"bread","intent":"bread","at":"2027-01-02T00:00:00Z","solo":{"profile":"A","action":"bake","bakery":"bakery-1"},"expected":2}},
+{"register":{"id":"lot","intent":"lot","at":"2027-01-02T00:04:00Z","sale":{"profile":"A","action":"list","bakery":"bakery-1","price":2,"quantity":4},"expected":43}},
+{"register":{"id":"enter","intent":"enter","at":"2027-01-02T00:04:00Z","join":"B","expected":44}},
+{"register":{"id":"normal0","intent":"normal0","at":"2027-01-02T00:04:00Z","start":"B","expected":45}},
+{"register":{"id":"normal1","intent":"normal1","at":"2027-01-02T00:05:00Z","start":"B","expected":56}},
+{"register":{"id":"food","intent":"food","at":"2027-01-02T00:06:00Z","sale":{"profile":"B","action":"buy","bakery":"bakery-1","lot":"lot","version":1,"price":2,"quantity":1,"total":2,"balance":0},"expected":67}},
+{"register":{"id":"fast0","intent":"fast0","at":"2027-01-02T00:06:00Z","choose":{"profile":"B","offer":{"wage":1,"base":10,"payer":"warehouse","recipient":"warehouse"},"fast":1,"portions":1},"expected":68}},
+{"register":{"id":"fast1","intent":"fast1","at":"2027-01-02T00:06:10Z","choose":{"profile":"B","offer":{"wage":1,"base":10,"payer":"warehouse","recipient":"warehouse"},"fast":1,"portions":0,"lunch":"plan"},"expected":74}},
+{"advance":"2027-01-02T00:06:20Z"}
+]}

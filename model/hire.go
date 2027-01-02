@@ -48,6 +48,7 @@ type shift struct {
 func (s shift) wage() int { return s.Targeted + s.Cash }
 
 type shiftChange struct {
+	Meal   *meal  `json:"meal,omitempty"`
 	Second *shift `json:"second,omitempty"`
 	Action string `json:"action"`
 	Place  shift  `json:"place"`
@@ -189,12 +190,14 @@ func (m *timeline) progressShift(s shift, tap int) changes {
 	b.Bread += 4 * s.units()
 	p := inv.Profiles[s.Worker]
 	p.Wallet += s.wage()
+	lunch := p.settleMeal(m.timestamp())
 	p.Experience++
 	p.Shift = ""
 	inv.Profiles = maps.Clone(inv.Profiles)
 	inv.Profiles[s.Worker] = p
 	inv.ShiftObligations -= s.wage()
 	d := inv.commitShift(i, b, s, "paid")
+	d.Shift.Meal = lunch
 	if c, ok := inv.Collections[b.ID]; ok && c.ID == s.Collection {
 		d.Booking = m.finishCollection(c, true)
 	}
