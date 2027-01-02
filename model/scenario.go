@@ -1,0 +1,172 @@
+package model
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"unicode/utf8"
+)
+
+const scenarioVersion = "FM-002/v1"
+
+type scenario struct {
+	Version string   `json:"version"`
+	Rules   string   `json:"rules"`
+	World   string   `json:"world"`
+	Initial string   `json:"initial"`
+	Actions []action `json:"actions"`
+}
+
+type action struct {
+	Advance  *string `json:"advance,omitempty"`
+	Register *event  `json:"register,omitempty"`
+}
+
+type event struct {
+	ID string `json:"id"`
+	At string `json:"at"`
+	Operation
+}
+
+// Operation is the immutable intent. Delivery ID and time are deliberately
+// outside it. An opening keeps its own original application cutoff.
+type Operation struct {
+	Intent   string       `json:"intent"`
+	Expected *uint64      `json:"expected,omitempty"`
+	Open     *openingData `json:"open,omitempty"`
+	Join     *string      `json:"join,omitempty"`
+	Leave    *string      `json:"leave,omitempty"`
+}
+
+type openingData struct {
+	At           string        `json:"at"`
+	Applications []application `json:"applications"`
+	Draw         []uint32      `json:"draw"`
+}
+
+func (op Operation) kind() string {
+	switch {
+	case op.Open != nil:
+		return "open"
+	case op.Join != nil:
+		return "join"
+	default:
+		return "leave"
+	}
+}
+
+func (op Operation) validate() error {
+	if !validID(op.Intent) {
+		return errors.New("нужен номер намерения")
+	}
+	if op.Open != nil {
+		if op.Expected != nil || op.Join != nil || op.Leave != nil || op.Open.Applications == nil || op.Open.Draw == nil {
+			return errors.New("для срока открытия нужны только open с applications и draw")
+		}
+		_, err := utc(op.Open.At)
+		return err
+	}
+	if (op.Join == nil) == (op.Leave == nil) || op.Expected == nil {
+		return errors.New("нужны одна команда join или leave и ожидаемая версия")
+	}
+	if !validID(op.profileID()) {
+		return errors.New("некорректный ID профиля")
+	}
+	return nil
+}
+
+func (op Operation) profileID() string {
+	if op.Join != nil {
+		return *op.Join
+	}
+	return *op.Leave
+}
+
+type actionResult struct {
+	Step    int    `json:"step"`
+	Clock   string `json:"clock"`
+	Version uint64 `json:"state"`
+	Status  string `json:"status"`
+	Error   string `json:"error,omitempty"`
+}
+
+type scenarioResult struct {
+	Version   string         `json:"version"`
+	Input     scenario       `json:"input"`
+	Clock     string         `json:"clock"`
+	State     uint64         `json:"state"`
+	Actions   []actionResult `json:"actions"`
+	Queue     []scheduled    `json:"queue"`
+	Journal   []entry        `json:"journal"`
+	Receipts  []outcome      `json:"receipts"`
+	Inventory inventory      `json:"inventory"`
+	Summary   string         `json:"summary"`
+}
+
+func simulate(in scenario) (scenarioResult, error) {
+	if in.Version != scenarioVersion || in.Rules != "2.0-rc.8" || !validID(in.World) || in.Actions == nil {
+		return scenarioResult{}, errors.New("нужны FM-002/v1, правила 2.0-rc.8, ID мира и действия")
+	}
+	now, err := utc(in.Initial)
+	if err != nil {
+		return scenarioResult{}, err
+	}
+	m := newTimeline(now, in.World, in.Rules)
+	results := make([]actionResult, 0, len(in.Actions))
+	for i, a := range in.Actions {
+		var status string
+		var err error
+		switch {
+		case a.Advance != nil && a.Register == nil:
+			status = "advanced"
+			err = m.advance(*a.Advance)
+		case a.Register != nil && a.Advance == nil:
+			status, err = m.register(*a.Register)
+		default:
+			err = errors.New("нужно одно действие register или advance")
+		}
+		r := actionResult{Step: i + 1, Clock: m.timestamp(), Version: m.version, Status: status}
+		if err != nil {
+			r.Status = "rejected"
+			r.Error = err.Error()
+		}
+		results = append(results, r)
+	}
+	m.order()
+	inv := m.world.inventory
+	return scenarioResult{
+		Version: scenarioVersion, Input: in, Clock: m.timestamp(), State: m.version, Actions: results,
+		Queue: m.pending, Journal: m.journal, Receipts: m.receipts, Inventory: inv,
+		Summary: fmt.Sprintf("Мир %s. Время %s, событий %d, в очереди %d, пекарен %d, на зарплаты %d монет, зерна %d.",
+			in.World, m.timestamp(), len(m.journal), len(m.pending), len(inv.Bakeries), inv.Sources.OpeningCoins, inv.Sources.OpeningGrain),
+	}, nil
+}
+
+// RunScenario runs exactly one versioned document in a fresh world.
+// Malformed documents fail before execution. Action errors are reported
+// separately from decisions on registered events.
+func RunScenario(in io.Reader, out io.Writer) error {
+	raw, err := io.ReadAll(in)
+	if err != nil {
+		return err
+	}
+	if !utf8.Valid(raw) || !json.Valid(raw) {
+		return errors.New("ожидается один JSON-сценарий UTF-8")
+	}
+	if err := validateValue(json.NewDecoder(bytes.NewReader(raw))); err != nil {
+		return err
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	var input scenario
+	if err := d.Decode(&input); err != nil {
+		return err
+	}
+	result, err := simulate(input)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(result)
+}
