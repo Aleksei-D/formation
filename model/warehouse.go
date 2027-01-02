@@ -94,6 +94,9 @@ func (m *timeline) work(op Operation) (changes, error) {
 	if !p.Joined || p.Away {
 		return changes{}, errors.New("нужен вход профиля")
 	}
+	if op.Business != nil {
+		return m.business(op, p)
+	}
 	if op.Eat != nil || op.Prepare != nil {
 		return m.food(op, id, p)
 	}

@@ -132,24 +132,26 @@ func (m *timeline) advance(target string) error {
 // Receipts are created once per intent, including refusals. A replay
 // references its original position and carries no new movements.
 type outcome struct {
-	Food     *foodChange  `json:"food,omitempty"`
-	Trial    *trialChange `json:"trial,omitempty"`
-	Work     *workChange  `json:"work,omitempty"`
-	ID       string       `json:"intent"`
-	Position int          `json:"position"`
-	State    uint64       `json:"state"`
-	Status   string       `json:"status"`
-	Error    string       `json:"error,omitempty"`
-	Opening  *receipt     `json:"opening,omitempty"`
+	Business *businessChange `json:"business,omitempty"`
+	Food     *foodChange     `json:"food,omitempty"`
+	Trial    *trialChange    `json:"trial,omitempty"`
+	Work     *workChange     `json:"work,omitempty"`
+	ID       string          `json:"intent"`
+	Position int             `json:"position"`
+	State    uint64          `json:"state"`
+	Status   string          `json:"status"`
+	Error    string          `json:"error,omitempty"`
+	Opening  *receipt        `json:"opening,omitempty"`
 }
 
 type changes struct {
-	Food     *foodChange  `json:"food,omitempty"`
-	Trial    *trialChange `json:"trial,omitempty"`
-	Work     *workChange  `json:"work,omitempty"`
-	Grants   []grant      `json:"grants,omitempty"`
-	Profile  string       `json:"profile,omitempty"`
-	Presence *profile     `json:"presence,omitempty"`
+	Business *businessChange `json:"business,omitempty"`
+	Food     *foodChange     `json:"food,omitempty"`
+	Trial    *trialChange    `json:"trial,omitempty"`
+	Work     *workChange     `json:"work,omitempty"`
+	Grants   []grant         `json:"grants,omitempty"`
+	Profile  string          `json:"profile,omitempty"`
+	Presence *profile        `json:"presence,omitempty"`
 }
 
 type entry struct {
@@ -192,7 +194,8 @@ func (m *timeline) execute(item scheduled) {
 			}
 			result.Work, result.Trial = delta.Work, delta.Trial
 			result.Food = delta.Food
-			if result.Opening != nil || delta.Presence != nil || delta.Work != nil || delta.Trial != nil || delta.Food != nil {
+			result.Business = delta.Business
+			if result.Opening != nil || delta.Presence != nil || delta.Work != nil || delta.Trial != nil || delta.Food != nil || delta.Business != nil {
 				m.version++
 			}
 		}
@@ -220,7 +223,7 @@ func (m *timeline) apply(op Operation) (changes, error) {
 		return changes{}, errors.New("ожидаемая версия не совпадает с текущей")
 	}
 	id := op.profileID()
-	if op.Start != nil || op.Touch != nil || op.trialOps != (trialOps{}) || op.Eat != nil || op.Prepare != nil {
+	if op.Start != nil || op.Touch != nil || op.trialOps != (trialOps{}) || op.Eat != nil || op.Prepare != nil || op.Business != nil {
 		return m.work(op)
 	}
 	prev, known := m.world.inventory.Profiles[id]

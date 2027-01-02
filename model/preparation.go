@@ -100,7 +100,7 @@ func (m *timeline) saveFood(id string, p profile, f foodState, c *foodChange) ch
 	profiles[id] = p
 	m.world.inventory.Profiles = profiles
 	c.Remaining = p.Satiety
-	c.Price = buyoutLimit - p.Buyout
+	c.Price = p.roomPrice()
 	return changes{Food: c}
 }
 

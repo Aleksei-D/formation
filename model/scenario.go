@@ -34,15 +34,16 @@ type event struct {
 // outside it. An opening keeps its own original application cutoff.
 type Operation struct {
 	trialOps
-	Eat      *string         `json:"eat,omitempty"`
-	Prepare  *prepareRequest `json:"prepare,omitempty"`
-	Start    *string         `json:"start,omitempty"`
-	Touch    *touch          `json:"touch,omitempty"`
-	Intent   string          `json:"intent"`
-	Expected *uint64         `json:"expected,omitempty"`
-	Open     *openingData    `json:"open,omitempty"`
-	Join     *string         `json:"join,omitempty"`
-	Leave    *string         `json:"leave,omitempty"`
+	Business *businessRequest `json:"business,omitempty"`
+	Eat      *string          `json:"eat,omitempty"`
+	Prepare  *prepareRequest  `json:"prepare,omitempty"`
+	Start    *string          `json:"start,omitempty"`
+	Touch    *touch           `json:"touch,omitempty"`
+	Intent   string           `json:"intent"`
+	Expected *uint64          `json:"expected,omitempty"`
+	Open     *openingData     `json:"open,omitempty"`
+	Join     *string          `json:"join,omitempty"`
+	Leave    *string          `json:"leave,omitempty"`
 }
 
 type openingData struct {
@@ -53,6 +54,8 @@ type openingData struct {
 
 func (op Operation) kind() string {
 	switch {
+	case op.Business != nil:
+		return "business"
 	case op.Eat != nil:
 		return "eat"
 	case op.Prepare != nil:
@@ -76,6 +79,12 @@ func (op Operation) kind() string {
 func (op Operation) validate() error {
 	if !validID(op.Intent) {
 		return errors.New("нужен номер намерения")
+	}
+	if b := op.Business; b != nil {
+		if op != (Operation{Business: b, Intent: op.Intent, Expected: op.Expected}) || op.Expected == nil || !validID(b.Profile) {
+			return errors.New("нужна одна команда предприятия с профилем и версией")
+		}
+		return b.validate()
 	}
 	if op.Eat != nil || op.Prepare != nil {
 		if op.Eat != nil && op.Prepare != nil || op.trialOps != (trialOps{}) || op.Open != nil || op.Join != nil || op.Leave != nil || op.Start != nil || op.Touch != nil || op.Expected == nil || !validID(op.profileID()) {
@@ -118,6 +127,9 @@ func (op Operation) validate() error {
 }
 
 func (op Operation) profileID() string {
+	if op.Business != nil {
+		return op.Business.Profile
+	}
 	if op.Eat != nil {
 		return *op.Eat
 	}
@@ -162,10 +174,11 @@ type scenarioResult struct {
 }
 
 func simulate(in scenario) (scenarioResult, error) {
-	withFood := in.Version == foodVersion
+	withBusiness := in.Version == businessVersion
+	withFood := withBusiness || in.Version == foodVersion
 	withTrial := withFood || in.Version == trialVersion
 	if (in.Version != scenarioVersion && in.Version != warehouseVersion && !withTrial) || in.Rules != "2.0-rc.8" || !validID(in.World) || in.Actions == nil {
-		return scenarioResult{}, errors.New("нужны FM-002/v1, FM-003/v1, FM-004/v1 или FM-005/v1, правила 2.0-rc.8, ID мира и действия")
+		return scenarioResult{}, errors.New("нужен формат FM-002/v1–FM-006/v1, правила 2.0-rc.8, ID мира и действия")
 	}
 	now, err := utc(in.Initial)
 	if err != nil {
@@ -175,6 +188,9 @@ func simulate(in scenario) (scenarioResult, error) {
 	m.warehouse = in.Version != scenarioVersion
 	results := make([]actionResult, 0, len(in.Actions))
 	for i, a := range in.Actions {
+		if e := a.Register; e != nil && !withBusiness && e.Business != nil {
+			return scenarioResult{}, errors.New("предприятие требует FM-006/v1")
+		}
 		if e := a.Register; e != nil && !withFood && (e.Eat != nil || e.Prepare != nil) {
 			return scenarioResult{}, errors.New("еда и подготовка требуют FM-005/v1")
 		}
@@ -204,11 +220,15 @@ func simulate(in scenario) (scenarioResult, error) {
 	}
 	m.order()
 	inv := m.world.inventory
+	openingLabel := ", на зарплаты"
+	if withBusiness {
+		openingLabel = ". При открытии мира выдано на зарплаты"
+	}
 	out := scenarioResult{
 		Version: in.Version, Input: in, Clock: m.timestamp(), State: m.version, Actions: results,
 		Queue: m.pending, Journal: m.journal, Receipts: m.receipts, Inventory: inv,
-		Summary: fmt.Sprintf("Мир %s. Время %s, событий %d, в очереди %d, пекарен %d, на зарплаты %d монет, зерна %d.",
-			in.World, m.timestamp(), len(m.journal), len(m.pending), len(inv.Bakeries), inv.Sources.OpeningCoins, inv.Sources.OpeningGrain),
+		Summary: fmt.Sprintf("Мир %s. Время %s, событий %d, в очереди %d, пекарен %d%s %d монет, зерна %d.",
+			in.World, m.timestamp(), len(m.journal), len(m.pending), len(inv.Bakeries), openingLabel, inv.Sources.OpeningCoins, inv.Sources.OpeningGrain),
 	}
 	if m.warehouse {
 		out.Summary += fmt.Sprintf(" Склад. Фонд %d, резерв %d, выпущено %d, выплачено %d.", inv.Fund, inv.Reserved, inv.Sources.WarehouseCoins, m.paid)
@@ -218,6 +238,9 @@ func simulate(in scenario) (scenarioResult, error) {
 	}
 	if withFood {
 		out.Summary += foodSummary(inv)
+	}
+	if withBusiness {
+		out.Summary += businessSummary(inv)
 	}
 	return out, nil
 }
